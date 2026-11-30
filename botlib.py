@@ -813,7 +813,52 @@ def interact_quota(count: int) -> int:
     return max(1, count // INTERACT_SHARE)
 
 
-def interact_prompt(count: int) -> str:
+_EVENT_HEAD = "### 本人が話した場面"
+_EVENT_SKIP = "交流の回には使わない"
+
+
+def interact_events(rules: str) -> list:
+    """ルールの「本人が話した場面」の節から、交流の回に使える出来事を取り出す。
+
+    行頭が「- **見出し**」の項目だけを1つの出来事とする（字下げした注意書きは一緒に付ける）。
+    「交流の回には使わない」と書いた項目は外す（食べ方・仕組みの良さなど、説明になる素材）。"""
+    if not rules or _EVENT_HEAD not in rules:
+        return []
+    body = rules.split(_EVENT_HEAD, 1)[1]
+    body = re.split(r"\n#{2,3} ", body, 1)[0]
+    events, cur = [], None
+    for line in body.splitlines()[1:]:
+        if line.startswith("- **"):
+            cur = [line[2:].strip()]
+            events.append(cur)
+        elif line.startswith("  ") and line.strip() and cur is not None:
+            cur.append("  " + line.strip())
+        else:
+            cur = None
+    return ["\n".join(e) for e in events if _EVENT_SKIP not in e[0]]
+
+
+_SLOT_ORDER = ("morning", "noon", "evening")
+
+
+def assign_events(events: list, slot: str, n: int, seed=None) -> list:
+    """朝・昼・夜で出来事が重ならないように割り振る。
+
+    朝・昼・夜は別々に作るので、お互いに何を書いたか分からない。任せると同じ出来事が
+    何本も出る（2026-11-30 試し：12本中、在庫の話3本・レジの話2本）。
+    同じ日は同じ並びになるよう日付で混ぜ、枠ごとに別の出来事を渡す。"""
+    import random
+    from datetime import datetime, timedelta, timezone
+    if not events or slot not in _SLOT_ORDER:
+        return []
+    if seed is None:
+        seed = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d")
+    order = list(events)
+    random.Random(str(seed)).shuffle(order)
+    return order[_SLOT_ORDER.index(slot)::len(_SLOT_ORDER)][:max(0, n)]
+
+
+def interact_prompt(count: int, rules: str = "", slot: str = "", seed=None) -> str:
     """生成の指示文に足す、交流の回の本数指定。本番と試し生成で同じ文を使う。
 
     ⚠️ 最初は「締めを問いかけにする」と書いたが、実績と合わなかった（2026-11-27 実測）。
@@ -838,7 +883,29 @@ def interact_prompt(count: int) -> str:
   （例：素材が「発注を忘れて欠品した」なら、「施術中に気づいた」「お客様に『今日買おうと
     思ってたのに』と言われた」は書かれていないので足さない）
 - 素材に合う出来事がもう無いときは、作らずに (b) の「一言で答えられる問い」の回にする
-残りの{count - n}本も、教えて終わりにしない（説明しきらず、本音のひとことで終える）。"""
+残りの{count - n}本も、教えて終わりにしない（説明しきらず、本音のひとことで終える）。""" + _assigned_block(rules, slot, n, seed)
+
+
+def _assigned_block(rules: str, slot: str, n: int, seed=None) -> str:
+    picked = assign_events(interact_events(rules), slot, n, seed)
+    if not picked:
+        return ""
+    lines = "\n".join(f"【出来事{i}】{e}" for i, e in enumerate(picked, 1))
+    rest = n - len(picked)
+    return f"""
+
+=== 今回の交流の回で使う出来事（機械が割り振った。これ以外の出来事で交流の回を作らない）===
+{lines}
+
+- 上の出来事1つにつき、交流の回を1本だけ作る（{len(picked)}本）。{f"残りの{rest}本は、出来事を使わず (b) の一言で答えられる問いの回にする。" if rest > 0 else ""}
+- **出来事の中身は、上に書いてある言葉の範囲だけで書く。** 足してよいのは、1行目の呼びかけと、
+  締めのひとこと（または問い）だけ
+- 足さないもの：時期（月末・翌朝・あの頃）、回数（何度も・また最初から）、場所、人のセリフ、
+  「いちばんしんどかったのは〜」のような気持ちの説明、原因の考察
+- 別々の出来事を1本に混ぜない。ほかの素材（言われがちなこと・事業の数など）とも混ぜない
+- **「今は〜できるようにしています」「仕組みを作ってからは〜」のような、解決した側の文を入れない。**
+  しんどかった側・迷っていた側にとどまって終える
+- 言葉づかいは、目の前の人に話すときのです・ます調にする（「数えていた。」のような言い切りにしない）"""
 
 # 教える言葉（ノウハウ型の目安）。在庫の測定で参考として数える
 _TEACH = re.compile(
