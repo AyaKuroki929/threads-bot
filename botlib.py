@@ -790,7 +790,7 @@ def drop_reused_openings(new_posts, existing_posts, label: str = "") -> list:
 # 直近60本で個人 約12件・ベモーレ1件だった。
 # ルールには「毎バッチに1〜2本」としか書いておらず、本数の指定が弱かった。
 INTERACT_ACCOUNTS = {"aya_kuroki_0929", "bemolle_diet"}
-INTERACT_SHARE = 3          # 3本に1本を交流の回にする
+INTERACT_SHARE = 2          # 2本に1本を交流の回にする（2026-11-30 彩さん「会話を意識した方向を増やしてほしい」。11/27は3本に1本）
 _ASK_END = re.compile(
     r"[？?]\s*$|(ますか|ませんか|ましたか|でしたか|ですか|でしょうか)。?\s*$|"
     r"教えて(ください|いただけ|ほしい|ね)|聞かせて(ください|いただけ|ほしい)")
