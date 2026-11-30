@@ -567,7 +567,7 @@ JSON配列以外の文字は一切出力しないでください。説明文も�
     # 交流の回の本数指定（本番と試し生成で同じ文＝botlib に1か所）
     from botlib import INTERACT_ACCOUNTS, interact_prompt
     if salon_name in INTERACT_ACCOUNTS:
-        user_prompt += interact_prompt(count)
+        user_prompt += interact_prompt(count, rules, slot)
     return system_prompt, user_prompt
 
 
