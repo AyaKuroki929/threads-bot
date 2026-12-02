@@ -126,8 +126,15 @@ def collect() -> dict:
     meta = os.environ.get("META_ACCESS_TOKEN", "")
     if meta:
         q = urllib.parse.urlencode({"fields": "followers_count", "access_token": meta})
-        d = _get(f"https://graph.facebook.com/v21.0/{BEMOLLE_IG_ID}?{q}")
-        facts["ig_followers"] = d.get("followers_count")
+        # ⚠️ Instagramの鍵は約60日で期限が切れる。ここで落とすと、Threadsの数字の更新も
+        # 古い在庫の入れ替えも全部止まる（2026-12-01 実際に止まった・鍵は11/10に期限切れ）。
+        # Instagramだけ前回値に据え置いて先へ進み、最後に別の手順で知らせる
+        try:
+            d = _get(f"https://graph.facebook.com/v21.0/{BEMOLLE_IG_ID}?{q}")
+            facts["ig_followers"] = d.get("followers_count")
+        except urllib.error.HTTPError as e:
+            facts["ig_error"] = f"Instagramの数字を取れませんでした（HTTP {e.code}・鍵の期限切れの可能性）"
+            print(f"[facts] ⚠️ {facts['ig_error']} → 前回値を据え置きます")
     return facts
 
 
@@ -182,7 +189,9 @@ def main() -> int:
     # Instagramのトークンが無い月は前回値を据え置く（数字を消さない）
     if "ig_followers" not in facts and "ig_followers" in prev:
         facts["ig_followers"] = prev["ig_followers"]
-        facts["ig_note"] = "前回値を据え置き（META_ACCESS_TOKEN未設定）"
+        facts["ig_note"] = "前回値を据え置き（" + (facts.get("ig_error") or "META_ACCESS_TOKEN未設定") + "）"
+        if prev.get("ig_measured_at"):
+            facts["ig_measured_at"] = prev["ig_measured_at"]
     facts["fixed_nums"] = FIXED_NUMS
     facts["prev_ig_followers"] = prev.get("ig_followers")
     facts["prev_updated_at"] = prev.get("updated_at")
