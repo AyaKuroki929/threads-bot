@@ -79,4 +79,33 @@ for _cus, _w in wh.CANCEL_WATCH.items():
     _chk(f"解約待ちの {_w.get('name')}（{_salon}）が saas_stop_dates.json に同じ日付で入っている",
          _dates.get(_salon) == _want, f"解約待ち={_want} / ファイル={_dates.get(_salon)}")
 
+# ── 毎朝の見張りが、今の実物を正しく読めているか（2026-12-03 追加）──────────
+# 2026-12-02 に停止日の置き場所を移したとき、毎朝の見張り（scripts/check_cancel_watch.py）を
+# 直し忘れ、翌朝に誤った🚨が1通出た。見張りは朝にしか動かないので、壊しても気づくのは翌朝になる。
+# push のたびにここで動かして、置き場所や形を変えた瞬間に落ちるようにする。
+print("\n毎朝の見張りが、今の実物を読めているか")
+import glob as _glob, tempfile as _tmp
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_spec = importlib.util.spec_from_file_location("ccw", os.path.join(_root, "scripts", "check_cancel_watch.py"))
+_ccw = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_ccw)
+_now = _ccw.check_auto_stop(wh.CANCEL_WATCH)
+_chk("今の実物では、見張りが何も問題を出さない（誤った🚨を出さない）", _now == [], _now)
+_bad = _json.load(open(os.path.join(_root, "saas_stop_dates.json"), encoding="utf-8"))
+_first = next((w["salon"] for w in wh.CANCEL_WATCH.values() if w.get("salon")), None)
+if _first:
+    _bad["dates"].pop(_first, None)
+    _f = _tmp.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+    _json.dump(_bad, _f); _f.close()
+    _got = _ccw.check_auto_stop(wh.CANCEL_WATCH, path=_f.name)
+    os.unlink(_f.name)
+    _chk("一覧から1人消すと、見張りが検知する（空を読んで素通りしない）", any(_first in g for g in _got), _got)
+
+# 見張り（scripts/check_*.py）は、push 時のテストのどれかで必ず動かす。
+# 朝にしか動かない見張りを増やすと、壊れても翌朝の🚨でしか分からない
+_ci = open(os.path.join(_root, ".github", "workflows", "post_resilience_test.yml"), encoding="utf-8").read()
+_tests = "".join(open(p, encoding="utf-8").read() for p in _glob.glob(os.path.join(_root, "tests", "*.py")))
+for _p in sorted(_glob.glob(os.path.join(_root, "scripts", "check_*.py"))):
+    _n = os.path.basename(_p)
+    _chk(f"見張り {_n} が push 時のテストで動く", _n in _ci or _n in _tests)
+
 sys.exit(1 if FAILS else 0)
