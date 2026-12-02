@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-02 09:59 JST",
+  "updated_at": "2026-12-02 10:51 JST",
   "active_accounts": 9,
   "oldest_start": "2026-05-19",
   "log_days": 29,
@@ -7,14 +7,10 @@
   "log_min": 31,
   "log_max": 36,
   "zero_days": 0,
-  "threads_followers": 880,
-  "views_total": 17701,
+  "threads_followers": 881,
+  "views_total": 17705,
   "views_avg": 590,
   "views_max": 2199,
-  "ig_error": "Instagramの数字を取れませんでした（HTTP 400・鍵の期限切れの可能性）",
-  "ig_followers": 1465,
-  "ig_note": "前回値を据え置き（Instagramの数字を取れませんでした（HTTP 400・鍵の期限切れの可能性））",
-  "ig_measured_at": "2026-11-30",
   "fixed_nums": [
     "2750",
     "2,750",
@@ -33,10 +29,7 @@
     "450",
     "280",
     "10",
-    "20",
-    "1113",
-    "1,113"
+    "20"
   ],
-  "prev_ig_followers": 1465,
-  "prev_updated_at": "2026-11-01 19:59 JST"
+  "prev_updated_at": "2026-12-02 09:59 JST"
 }
