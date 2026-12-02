@@ -13,7 +13,6 @@
      （削除後は在庫が減るので、後続の generate_promo_posts.py が新しい数字で作り直す）
 
 環境変数: SUPABASE_URL / SUPABASE_SERVICE_KEY（必須）
-          META_ACCESS_TOKEN（任意・無ければInstagramの数字だけ前回値を据え置き）
 """
 from __future__ import annotations
 
@@ -36,7 +35,6 @@ JST = timezone(timedelta(hours=9))
 
 PERSONAL_SALON = "aya_kuroki_0929"
 PERSONAL_THREADS_UID = "26716216404727638"  # /me が返す実ID（salonsテーブルの値は古いので使わない）
-BEMOLLE_IG_ID = "17841470478859455"
 
 
 def _get(url: str, timeout: int = 25):
@@ -122,26 +120,15 @@ def collect() -> dict:
         facts["views_avg"] = sum(vals) // len(vals)
         facts["views_max"] = max(vals)
 
-    # ── ベモーレ Instagram フォロワー ────────────────
-    meta = os.environ.get("META_ACCESS_TOKEN", "")
-    if meta:
-        q = urllib.parse.urlencode({"fields": "followers_count", "access_token": meta})
-        # ⚠️ Instagramの鍵は約60日で期限が切れる。ここで落とすと、Threadsの数字の更新も
-        # 古い在庫の入れ替えも全部止まる（2026-12-01 実際に止まった・鍵は11/10に期限切れ）。
-        # Instagramだけ前回値に据え置いて先へ進み、最後に別の手順で知らせる
-        try:
-            d = _get(f"https://graph.facebook.com/v21.0/{BEMOLLE_IG_ID}?{q}")
-            facts["ig_followers"] = d.get("followers_count")
-        except urllib.error.HTTPError as e:
-            facts["ig_error"] = f"Instagramの数字を取れませんでした（HTTP {e.code}・鍵の期限切れの可能性）"
-            print(f"[facts] ⚠️ {facts['ig_error']} → 前回値を据え置きます")
+    # Instagramのフォロワー数は取らない（2026-12-02 彩さん決定：宣伝文に人数を書かない。
+    # 取るための鍵が約60日で切れ、2026-12-01 に月初の更新が丸ごと止まった）
     return facts
 
 
-# 常に書いてよい数字：サービス仕様の固定値・日付や時刻・過去の基準値（IGの起点1,113人など）。
+# 常に書いてよい数字：サービス仕様の固定値・日付や時刻・過去の基準値。
 # generate_promo_posts.py も promo_facts.json 経由でこの一覧を読むので、判定は必ず一致する。
 FIXED_NUMS = ["2750", "2,750", "3", "7", "12", "9", "1", "2", "5", "8", "0",
-              "30", "2026", "19", "450", "280", "10", "20", "1113", "1,113"]
+              "30", "2026", "19", "450", "280", "10", "20"]
 
 
 def allowed_numbers(facts: dict) -> set:
@@ -186,14 +173,7 @@ def main() -> int:
     prev = {}
     if os.path.exists(FACTS_FILE):
         prev = json.load(open(FACTS_FILE, encoding="utf-8"))
-    # Instagramのトークンが無い月は前回値を据え置く（数字を消さない）
-    if "ig_followers" not in facts and "ig_followers" in prev:
-        facts["ig_followers"] = prev["ig_followers"]
-        facts["ig_note"] = "前回値を据え置き（" + (facts.get("ig_error") or "META_ACCESS_TOKEN未設定") + "）"
-        if prev.get("ig_measured_at"):
-            facts["ig_measured_at"] = prev["ig_measured_at"]
     facts["fixed_nums"] = FIXED_NUMS
-    facts["prev_ig_followers"] = prev.get("ig_followers")
     facts["prev_updated_at"] = prev.get("updated_at")
 
     json.dump(facts, open(FACTS_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
