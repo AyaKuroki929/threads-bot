@@ -84,12 +84,59 @@ def supabase_post(path, data):
     return 201
 
 
+STOP_DATES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "saas_stop_dates.json")
+_STOP_DATES_ERROR: list = []
+
+
+def load_stop_dates() -> dict:
+    """クライアントごとの「最後に投稿する日」。{salon_name: "YYYY-MM-DD"}"""
+    try:
+        with open(STOP_DATES_FILE, encoding="utf-8") as f:
+            d = json.load(f).get("dates") or {}
+        return {str(k): str(v) for k, v in d.items()}
+    except Exception as e:
+        # 読めないときに全員の投稿を止めるほうが被害が大きいので、関所なしで続ける。
+        # ただし黙らない：実行の最後の1通に載せる
+        if not _STOP_DATES_ERROR:
+            _STOP_DATES_ERROR.append(str(e))
+            print(f"[stop-date] ⚠️ saas_stop_dates.json を読めません: {e}")
+            try:
+                _NOTICES.append("⚠️ 投稿を止める日のファイル（saas_stop_dates.json）を読めません。"
+                                f"解約した方に投稿が出るおそれがあります: {str(e)[:80]}")
+            except NameError:
+                pass
+        return {}
+
+
+def past_stop_date(salon_name: str, today: str = None, dates: dict = None) -> bool:
+    """このクライアントの「最後に投稿する日」を過ぎているか。
+
+    ⚠️ 2026-11-28・12-01：投稿を止める処理（scheduled_deactivation.yml）がGitHub側の遅れで
+    予定の半日後に動き、止める約束の日を過ぎてから3人に計5本が出た（丸形さんはご本人が
+    「12月1日から停止で」と希望していた）。止める処理の時刻に頼らず、投稿する側が毎回日付を見る。"""
+    dates = load_stop_dates() if dates is None else dates
+    last = dates.get(salon_name)
+    if not last:
+        return False
+    today = today or datetime.now(JST).strftime("%Y-%m-%d")
+    return today > last
+
+
 def get_active_salons():
     # created_at は「いつから投稿義務があるか」の目安。取りこぼしの点検で
     # 稼働前の日を「未投稿」と数えないために使う（2026-09-12 Sol指摘#5）
-    return supabase_get("salons", {"is_active": "eq.true",
+    rows = supabase_get("salons", {"is_active": "eq.true",
                                    "select": "id,salon_name,threads_user_id,"
                                              "access_token,instagram_url,created_at"})
+    dates = load_stop_dates()
+    keep = []
+    for r in rows:
+        if past_stop_date(r.get("salon_name") or "", dates=dates):
+            print(f"[stop-date] {r.get('salon_name')}: 最後に投稿する日（{dates.get(r.get('salon_name'))}）を"
+                  "過ぎているので投稿しません（停止処理が未完了でも出さない）")
+            continue
+        keep.append(r)
+    return keep
 
 
 LINE_TOKEN = os.environ.get("ADMIN_NOTIFY_LINE_TOKEN", "")
