@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 """解約の通知が来ても、お客様にお伝えした投稿停止日（stop_on）までは止めないこと。
 
@@ -48,5 +49,34 @@ run("投稿停止日の指定なし（満了と同じ）", None, True)
 print("\n実際の登録内容も見る")
 for cus, w in wh.CANCEL_WATCH.items():
     print(f"  {w.get('name')}: until={w.get('until')} stop_on={w.get('stop_on', '—')}")
+
+
+# ── 投稿する側の関所（2026-12-02 追加）───────────────────────────
+# 止める処理が遅れて動いても、最後に投稿する日を過ぎたら投稿しないこと
+print("\n投稿する側が、最後に投稿する日を見ているか")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import json as _json, post_saas as _ps
+_dates = _json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                      "saas_stop_dates.json"), encoding="utf-8"))["dates"]
+def _chk(label, ok, detail=""):
+    print(f"  {'OK' if ok else 'NG'} {label} {detail if not ok else ''}")
+    if not ok:
+        FAILS.append(label)
+_chk("最後の日の当日は出す", _ps.past_stop_date("x", today="2026-11-30", dates={"x": "2026-11-30"}) is False)
+_chk("翌日は出さない", _ps.past_stop_date("x", today="2026-12-01", dates={"x": "2026-11-30"}) is True)
+_chk("登録の無い人は出す", _ps.past_stop_date("y", today="2026-12-01", dates={"x": "2026-11-30"}) is False)
+_real_get, _real_load = _ps.supabase_get, _ps.load_stop_dates
+_ps.supabase_get = lambda table, params=None: [{"id": 1, "salon_name": "tomeru"}, {"id": 2, "salon_name": "tsuzukeru"}]
+_ps.load_stop_dates = lambda: {"tomeru": "2000-01-01"}
+_names = [r["salon_name"] for r in _ps.get_active_salons()]
+_ps.supabase_get, _ps.load_stop_dates = _real_get, _real_load
+_chk("is_active が true のままでも、日付を過ぎた人は一覧から外れる", _names == ["tsuzukeru"], _names)
+for _cus, _w in wh.CANCEL_WATCH.items():
+    _salon = _w.get("salon")
+    if not _salon:
+        continue
+    _want = _w.get("stop_on") or _w.get("until")
+    _chk(f"解約待ちの {_w.get('name')}（{_salon}）が saas_stop_dates.json に同じ日付で入っている",
+         _dates.get(_salon) == _want, f"解約待ち={_want} / ファイル={_dates.get(_salon)}")
 
 sys.exit(1 if FAILS else 0)

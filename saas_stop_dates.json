@@ -1,0 +1,9 @@
+{
+  "_about": "クライアントごとの「最後に投稿する日」（日本時間）。この日の翌日からは、停止処理が済んでいなくても投稿しない（post_saas.get_active_salons が毎回見る）。scheduled_deactivation.yml もここを読んで is_active を false にする。解約待ち（saas_app/api/stripe_webhook.py の CANCEL_WATCH）に salon を入れたら、必ずここにも入れる（tests/test_cancel_stop_on.py が食い違いを止める）。",
+  "dates": {
+    "lanibeauty.830": "2026-08-26",
+    "tubamenosu_princess": "2026-11-27",
+    "okaosori.piccolo": "2026-11-30",
+    "tsukito_yokohama_onkatsu": "2026-11-30"
+  }
+}

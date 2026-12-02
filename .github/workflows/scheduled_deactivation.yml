@@ -1,16 +1,14 @@
 name: SaaS - 予約停止（契約満了日の投稿自動停止）
 
-# 契約満了が確定したクライアントを、満了日の夜に自動で is_active=false にする。
-# 対象と日付はジョブ内の TARGETS に列挙（満了日, salon_name）。日付ガードで該当日以外は何もしない。
-# GitHubスケジュールの遅延・スキップ対策で当夜22:30と翌朝4:00の2スロット（冪等なので二重実行OK）。
+# 契約満了が確定したクライアントを、最後に投稿する日の夜に自動で is_active=false にする。
+# 対象と日付は saas_stop_dates.json（投稿する側の関所と同じファイル）。
+# ⚠️ 以前は「その日だけ動く cron」を人ごとに足していた。GitHub側の遅れで半日後に動き、
+#    止める約束の日を過ぎてから投稿が出た（2026-11-28・12-01）。今は毎日動かし、
+#    さらに投稿する側（post_saas.get_active_salons）が日付を見るので、ここが遅れても投稿は出ない。
 on:
   schedule:
-    - cron: '30 13 26 8 *'  # 2026-08-26 22:30 JST（LaniBEAUTY満了日の夜・21時投稿の後）
-    - cron: '0 19 26 8 *'   # 2026-08-27 04:00 JST（保険・朝7時投稿の前）
-    - cron: '30 13 27 11 *' # 2026-11-27 22:30 JST（山内たえこさん・つばめの巣）
-    - cron: '0 19 27 11 *'  # 2026-11-28 04:00 JST（保険）
-    - cron: '30 13 30 11 *' # 2026-11-30 22:30 JST（杉村真理子さん・丸形佳之さん）
-    - cron: '0 19 30 11 *'  # 2026-12-01 04:00 JST（保険）
+    - cron: '30 13 * * *'  # 毎日 22:30 JST（21時の投稿の後）
+    - cron: '0 19 * * *'   # 毎日 04:00 JST（保険・朝7時の投稿の前）
   workflow_dispatch:
     inputs:
       force_salon:
@@ -23,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+
       - name: Deactivate expired contracts
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -34,16 +34,8 @@ jobs:
           import os, json, urllib.request, urllib.parse
           from datetime import datetime, timezone, timedelta
 
-          # (最後に投稿する日JST, salon_name) —— 契約満了で停止するクライアントをここに追加していく
-          # ⚠️ 日付を足したら上の schedule にも cron 2本（当夜22:30と翌朝4:00）を必ず足す。
-          #    足し忘れるとジョブ自体が動かず、黙って投稿が続く。
-          TARGETS = [
-              ("2026-08-26", "lanibeauty.830"),
-              ("2026-11-27", "tubamenosu_princess"),       # 山内たえこさん（10/28が最終課金・11/28に契約終了）
-              ("2026-11-30", "okaosori.piccolo"),          # 杉村真理子さん。契約は11/19に終了するが、
-                                                            # 10/6の返信で「11月いっぱい」とお伝えしているため11/30まで出す
-              ("2026-11-30", "tsukito_yokohama_onkatsu"),  # 丸形佳之さん。本人希望で投稿は11/30まで（12/1から停止）
-          ]
+          # (最後に投稿する日JST, salon_name) —— saas_stop_dates.json が正本
+          TARGETS = [(d, s) for s, d in json.load(open("saas_stop_dates.json", encoding="utf-8"))["dates"].items()]
 
           U = os.environ["SUPABASE_URL"]; K = os.environ["SUPABASE_KEY"]
           H = {"apikey": K, "Authorization": f"Bearer {K}", "Content-Type": "application/json"}
@@ -53,9 +45,12 @@ jobs:
 
           done = []
           for date, salon in TARGETS:
-              # 22:30スロットは当日、翌4:00スロットは翌日に走るので前日も許容
-              if not (force == salon or date in (today_jst, yesterday_jst)):
-                  print(f"[skip] {salon}: 満了日({date})ではない (today={today_jst})")
+              # 最後に投稿する日を過ぎていれば、いつ動いても止める（遅れて動いても拾える）。
+              # 当日は、21時の投稿が済んだ22時以降だけ止める
+              hour_jst = (datetime.now(timezone.utc) + timedelta(hours=9)).hour
+              due = date < today_jst or (date == today_jst and hour_jst >= 22)
+              if not (force == salon or due):
+                  print(f"[skip] {salon}: まだ止める日ではない（最後に投稿する日 {date}・today={today_jst}）")
                   continue
               # 現在activeか確認（冪等：既にfalseなら何もしない＝2スロット目で二重通知しない）
               req = urllib.request.Request(
