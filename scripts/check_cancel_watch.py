@@ -122,42 +122,49 @@ def check_one(cid, w, key):
     return problems
 
 
+STOP_DATES_JSON = os.environ.get("STOP_DATES_FILE") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "saas_stop_dates.json")
 DEACTIVATION_YML = os.environ.get("DEACTIVATION_FILE") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     ".github", "workflows", "scheduled_deactivation.yml")
 
 
-def check_auto_stop(watch, path=DEACTIVATION_YML):
-    """投稿の自動停止（scheduled_deactivation.yml）に、解約待ちの人が登録されているかを見る。
+def check_auto_stop(watch, path=STOP_DATES_JSON, yml=DEACTIVATION_YML):
+    """解約待ちの人が、「最後に投稿する日」の一覧（saas_stop_dates.json）に入っているかを見る。
 
-    2026-10-31に、このワークフローの中身がLaniBEAUTYさん1件だけで、解約が決まった3名が
-    入っていないことが分かった（起動日も8月26日に固定されたまま）。入れ忘れると黙って投稿が続く。
+    2026-10-31：自動停止の中身がLaniBEAUTYさん1件だけで、解約が決まった3名が入っていなかった。
+    2026-12-02：停止日の正本を saas_stop_dates.json に移した（投稿する側の関所と自動停止が同じファイルを読む）。
+    ⚠️ 以前はワークフローの中の「TARGETS = [」という文字を探して読んでいた。正本を移した日に
+       この見張りを直し忘れ、翌朝「3人とも自動停止に入っていません」と誤った🚨を送った（2026-12-03）。
+       文字の形ではなく、実物のファイルを読み込んで値を見る。
     """
-    import re
+    import json, re
     problems = []
     try:
-        src = open(path, encoding="utf-8").read()
+        targets = json.load(open(path, encoding="utf-8"))["dates"]
+        if not isinstance(targets, dict):
+            raise ValueError("dates が一覧の形ではありません")
+    except Exception as e:
+        return [f"最後に投稿する日の一覧（saas_stop_dates.json）が読めません（{e}）"]
+    # 自動停止は毎日動く形か（人ごとの日付指定に戻っていないか）
+    try:
+        src = open(yml, encoding="utf-8").read()
     except OSError as e:
         return [f"自動停止のワークフローが読めません（{e}）"]
-    body = src[src.index("TARGETS = ["):src.index("]", src.index("TARGETS = [")) + 1]
-    targets = dict((sa, d) for d, sa in re.findall(r'\("(\d{4}-\d{2}-\d{2})",\s*"([^"]+)"\)', body))
-    crons = set()
-    for mi, h, dd, mo in re.findall(r"cron: '(\d+) (\d+) (\d+) (\d+) \*'", src):
-        utc = datetime(2026, int(mo), int(dd), int(h), int(mi), tzinfo=timezone.utc)
-        jst = utc + timedelta(hours=9)
-        crons.add(jst.strftime("%Y-%m-%d"))
-        crons.add((jst - timedelta(days=1)).strftime("%Y-%m-%d"))
+    daily = re.findall(r"cron: '\d+ \d+ \* \* \*'", src)
+    if not daily:
+        problems.append("自動停止のワークフローに、毎日動く cron がありません")
+    if "saas_stop_dates.json" not in src:
+        problems.append("自動停止のワークフローが saas_stop_dates.json を読んでいません")
     for cid, w in watch.items():
         salon = w.get("salon")
         if not salon:
             continue
         stop = w.get("stop_on") or w["until"]
         if salon not in targets:
-            problems.append(f"{w['name']}さん（{salon}）が投稿の自動停止に入っていません。{stop}の夜に止まりません")
+            problems.append(f"{w['name']}さん（{salon}）が saas_stop_dates.json に入っていません。{stop}を過ぎても投稿が止まりません")
         elif targets[salon] != stop:
-            problems.append(f"{w['name']}さん（{salon}）の停止日がずれています。自動停止 {targets[salon]} ／ 予定 {stop}")
-        elif stop not in crons:
-            problems.append(f"{w['name']}さん（{salon}）は登録されていますが、{stop}に動くcronがありません")
+            problems.append(f"{w['name']}さん（{salon}）の停止日がずれています。saas_stop_dates.json {targets[salon]} ／ 予定 {stop}")
     return problems
 
 
