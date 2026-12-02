@@ -11,7 +11,7 @@
   "views_total": 12795,
   "views_avg": 426,
   "views_max": 1623,
-  "ig_followers": 1359,
+  "ig_followers": 1465,
   "fixed_nums": [
     "2750",
     "2,750",
@@ -35,5 +35,6 @@
     "1,113"
   ],
   "prev_ig_followers": 1358,
-  "prev_updated_at": "2026-11-01 15:59 JST"
+  "prev_updated_at": "2026-11-01 15:59 JST",
+  "ig_measured_at": "2026-11-30"
 }

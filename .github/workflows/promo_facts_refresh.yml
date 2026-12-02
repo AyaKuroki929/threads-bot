@@ -80,6 +80,20 @@ jobs:
           for i in 1 2 3; do git push && { pushed=1; break; }; git pull --rebase && sleep 3; done
           [ "$pushed" = "1" ] || { echo "::error::push に3回失敗。数字の更新が保存されていません"; exit 1; }
 
+      # Instagramの数字だけ取れなかった月は、ほかの更新を全部済ませたうえで、ここで失敗にして知らせる
+      # （黙って前回値のまま何か月も配信しない）
+      - name: Instagramの数字が取れたか
+        if: "!cancelled()"
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          f = json.load(open("promo_facts.json", encoding="utf-8"))
+          if f.get("ig_error"):
+              print(f"::error::{f['ig_error']}。Instagramの人数だけ前回値（{f.get('ig_followers')}人）のままです。ほかの数字は更新済み")
+              sys.exit(1)
+          print("Instagramの数字も更新済み")
+          PY
+
       # 失敗＝古い数字のまま配信され続ける状態。沈黙させない
       - name: Warn on failure
         # 手で原因を調べるときは notify=false で鳴らさない（定時実行は inputs が空なので必ず鳴る）
