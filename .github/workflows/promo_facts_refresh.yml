@@ -1,6 +1,6 @@
 name: 宣伝文の実測値を月次更新
 
-# 宣伝投稿には「直近30日で◯回表示」「Instagramが◯人」といった実測値を本文に埋めている。
+# 宣伝投稿には稼働アカウント数・投稿件数といった実測値を本文に埋めている。
 # この数字は書いた瞬間から古くなるため、毎月1日に取り直し、古い数字が残ったままの
 # 未使用ストックを捨てて、新しい数字で作り直させる（放置すると古い数字＝嘘を配信し続ける）。
 #
@@ -49,7 +49,6 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
         run: python3 refresh_promo_facts.py --purge
 
       # 削除で在庫が減った分を、新しい数字で作り直す
@@ -79,20 +78,6 @@ jobs:
           pushed=0
           for i in 1 2 3; do git push && { pushed=1; break; }; git pull --rebase && sleep 3; done
           [ "$pushed" = "1" ] || { echo "::error::push に3回失敗。数字の更新が保存されていません"; exit 1; }
-
-      # Instagramの数字だけ取れなかった月は、ほかの更新を全部済ませたうえで、ここで失敗にして知らせる
-      # （黙って前回値のまま何か月も配信しない）
-      - name: Instagramの数字が取れたか
-        if: "!cancelled()"
-        run: |
-          python3 - <<'PY'
-          import json, sys
-          f = json.load(open("promo_facts.json", encoding="utf-8"))
-          if f.get("ig_error"):
-              print(f"::error::{f['ig_error']}。Instagramの人数だけ前回値（{f.get('ig_followers')}人）のままです。ほかの数字は更新済み")
-              sys.exit(1)
-          print("Instagramの数字も更新済み")
-          PY
 
       # 失敗＝古い数字のまま配信され続ける状態。沈黙させない
       - name: Warn on failure
