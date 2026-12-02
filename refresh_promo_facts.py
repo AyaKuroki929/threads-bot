@@ -21,6 +21,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -39,7 +40,19 @@ BEMOLLE_IG_ID = "17841470478859455"
 
 
 def _get(url: str, timeout: int = 25):
-    return botlib.json_retry(url, timeout=timeout, label="外部API")
+    try:
+        return botlib.json_retry(url, timeout=timeout, label="外部API")
+    except urllib.error.HTTPError as e:
+        # 400 だけでは原因が分からない（2026-12-01 月次更新が「HTTP Error 400」で落ち、
+        # 鍵の期限切れか、相手側の仕様変更かを判別できなかった）。相手の返事を出す。
+        # ⚠️ URL には鍵が入っているので出さない。返事の本文と、どこ宛てかだけ出す
+        try:
+            body = e.read().decode("utf-8", "replace")[:600]
+        except Exception:
+            body = "（本文を読めませんでした）"
+        host = urllib.parse.urlparse(url)
+        print(f"[外部API] {host.netloc}{host.path} が {e.code} を返しました: {body}")
+        raise
 
 
 def _sb(path: str):
