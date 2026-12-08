@@ -557,6 +557,81 @@ def _maybe_add_instagram_cta_saas(texts: list, instagram_url: str) -> list:
     return result
 
 
+# ── 公式LINEの診断への案内（ベモーレ・個人だけ／2026-12-08 彩さん決定）──────────
+# 「毎回じゃないけど、自動投稿でたまに付けるのが大事」＝内容が診断につながる回にだけ、
+# 6本に1本くらい、最後の部の終わりに添える。文面は彩さんがOKした3通りをそのまま使う
+# （言い回しを変える時は彩さんに見せてから）。URLはプロフィールに貼っている物と同じ
+# ＝公式LINEの入口「Threads」。ここから友だち追加した人は「Threadsから」と記録される。
+# 合う回のうち何割に添えるか。全体で6本に1本くらいになるよう、2026-12-08 の在庫で測って決めた
+# （ベモーレは本文がすでにLINEに触れている回が多く、その回は外すので、割合を少し高くしてある）
+
+_LINE_CTA = {
+    "bemolle_diet": {
+        "url": "https://bemolle.shikisai.work/r/2n8iJF",
+        "prob": 0.26,
+        "match": re.compile(
+            "食事|食べ|朝食|夕食|間食|糖質|タンパク|たんぱく|睡眠|寝る|お風呂|湯船|冷え|むくみ|代謝|"
+            "体重|痩せ|ダイエット|リバウンド|習慣|肌|たるみ|しわ|シワ|ほうれい線|毛穴|乾燥|保湿|"
+            "洗顔|クレンジング|日焼け|紫外線|スキンケア"),
+        "texts": [
+            "今のお悩みで、何から直したらいいかが分かる診断を、ベモーレの公式LINEで無料で受けられます。\n"
+            "気になる方は、受けてみてください。",
+            "頑張っているのに変わらない方は、ベモーレの公式LINEの診断を受けてみてください。\n"
+            "ご自分の場合は何から直せばいいのかが分かります。\n"
+            "無料で受けられます。",
+            "何から直せばいいか分からない時は、ベモーレの公式LINEの診断が役に立ちます。\n"
+            "無料なので、気になる方は受けてみてください。",
+        ],
+    },
+    "aya_kuroki_0929": {
+        "url": "https://urakatasan.shikisai.work/r/eOmKG4",
+        "prob": 0.2,
+        "match": re.compile(
+            "売上|利益|お金|数字|集計|締め|レジ|月報|日報|在庫|発注|棚卸|残業|帰れ|帰る|時間|電卓|"
+            "ノート|Excel|エクセル|経費|固定費|給料|単価"),
+        "texts": [
+            "売上はあるのに、お金と時間が残らない方へ。\n"
+            "その原因が分かる「サロンの健康診断」を、公式LINEから無料で受けられます。",
+            "サロンの健康診断を受けてみてください。\n"
+            "お金と時間が残らない原因と、それが月に何時間、いくらになっているのかが、数字で出ます。\n"
+            "公式LINEから無料で受けられます。",
+            "毎月、何時間といくらを、やらなくていい作業に使っているのか。\n"
+            "サロンの健康診断で、ご自分のお店の数字が分かります。\n"
+            "公式LINEから無料で受けることができます。",
+        ],
+    },
+}
+
+# 本文がすでにLINE・リンクに触れているか（案内が2つ並ぶのを避ける）
+_LINE_MENTION_RE = re.compile(r"LINE|ライン|https?://|lin\.ee", re.I)
+
+
+def _maybe_add_line_cta(salon_name, texts):
+    """ベモーレと個人だけ、内容が診断につながる回に、たまに公式LINEの診断の案内を添える。
+
+    戻り値は (本文, 添えたか)。添えた回はInstagramの案内を重ねない（案内は1投稿に1つ）。
+    添えると最後の部が500字を超える時は添えない（部を割ると案内だけが切り離される）。"""
+    conf = _LINE_CTA.get(salon_name)
+    if not conf or not texts:
+        return texts, False
+    body = "\n".join(str(t or "") for t in texts)
+    if _LINE_MENTION_RE.search(body):
+        return texts, False
+    if not conf["match"].search(body):
+        return texts, False
+    if random.random() >= conf["prob"]:
+        return texts, False
+    cta = random.choice(conf["texts"]) + "\n" + conf["url"]
+    candidate = str(texts[-1]).rstrip() + "\n\n" + cta
+    if len(candidate) > 500:
+        print(f"[line-cta] 最後の部{len(str(texts[-1]))}字＋案内で500字を超えるため添えません")
+        return texts, False
+    result = list(texts)
+    result[-1] = candidate
+    print(f"[line-cta] 公式LINEの診断の案内を添えました: 「{cta.splitlines()[0]}」")
+    return result, True
+
+
 class TokenExpiredError(Exception):
     pass
 
@@ -2247,7 +2322,10 @@ def _run_slot(row, action, salon, user_id, token, slot, account_label, quiet=Fal
         # 宣伝文はCTA（LINE誘導）を本文に含んだ完成品。IG CTAもトピックも付けない
         image_url = promo["image_url"] if promo else ""
         if not promo:
-            texts = _maybe_add_instagram_cta_saas(texts, salon.get("instagram_url") or "")
+            # 公式LINEの診断の案内（ベモーレ・個人・たまに）。添えた回はInstagramの案内を重ねない
+            texts, _line_cta_added = _maybe_add_line_cta(salon_name, texts)
+            if not _line_cta_added:
+                texts = _maybe_add_instagram_cta_saas(texts, salon.get("instagram_url") or "")
         texts = _enforce_threads_limit(texts)  # 安全網：500字超は自動でツリー分割
         topic_tag = None if promo else (pool_topic(salon_name)
                                         or _select_topic(texts, salon_name))
