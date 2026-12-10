@@ -188,6 +188,31 @@ def save_to_supabase(user_id, username, access_token, stripe_customer_id=""):
     except urllib.error.HTTPError as e:
         raise Exception(f"Supabase check failed HTTP {e.code}: {e.read().decode()}")
 
+    # ── アカウントの引っ越し（2026-12-11 nicoさん：@nico.lymph → @nico.skin.oita）──
+    # お客様が別のThreadsアカウントへ移ると、新しいアカウントのIDでは行が見つからない。
+    # そのまま新しい行を作ると、①投稿の記録（post_logs）が古い行に残り、古いアカウントで
+    # 出した投稿が新しいアカウントにもう一度出る ②同じ顧客IDの行が2つになり、解約のときに
+    # 片方しか止まらない。同じ顧客IDの行がちょうど1つあれば、その行を新しいアカウントに付け替える。
+    # （別人のアカウントでないことは、この関数の前の「フォーム記載との照合」で確かめてある）
+    migrate = False
+    if not existing and stripe_customer_id:
+        by_cus_url = (f"{SUPABASE_URL}/rest/v1/salons?stripe_customer_id=eq."
+                      f"{urllib.parse.quote(str(stripe_customer_id))}&select=id,salon_name")
+        by_cus_req = urllib.request.Request(by_cus_url, headers={k: v for k, v in base_headers.items() if k != "Prefer"})
+        try:
+            with urllib.request.urlopen(by_cus_req) as resp:
+                same_customer = json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            raise Exception(f"Supabase check(customer) failed HTTP {e.code}: {e.read().decode()}")
+        if len(same_customer) == 1:
+            existing = same_customer
+            migrate = True
+            # LINEでは知らせない（付け替えは、こちらで申込みの記録を新しいアカウント名に
+            # 変えた時にしか通らない＝彩さんが知っている操作。通知の枠を使わない）
+            print(f"[callback] アカウントの付け替え: @{same_customer[0].get('salon_name')} → @{username}")
+        elif len(same_customer) > 1:
+            raise Exception(f"同じ顧客IDの行が{len(same_customer)}件あり、どれを付け替えるか決められません")
+
     instagram_url = get_instagram_url(stripe_customer_id)
 
     payload = {
@@ -203,6 +228,8 @@ def save_to_supabase(user_id, username, access_token, stripe_customer_id=""):
     if existing:
         # 再認証：既存レコードをPATCH
         salon_id = existing[0]["id"]
+        if migrate:
+            payload["threads_user_id"] = str(user_id)
         req = urllib.request.Request(
             f"{SUPABASE_URL}/rest/v1/salons?id=eq.{salon_id}",
             data=json.dumps(payload).encode(),
