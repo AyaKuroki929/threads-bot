@@ -52,6 +52,9 @@ jobs:
       - name: 解約しても約束の日まで投稿を止めないか
         run: python3 tests/test_cancel_stop_on.py
 
+      - name: 別のアカウントへ引っ越したとき、同じ契約の行を付け替えるか
+        run: python3 tests/test_callback_migrate.py
+
   notify-on-failure:
     needs: test
     if: failure()
