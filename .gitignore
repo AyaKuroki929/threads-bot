@@ -45,3 +45,6 @@ gap_checked.json
 
 # 非公開の素材（private リポ saas-posts から実行時だけ配られる。絶対にcommitしない）
 GENERATE_RULES_*_private.md
+
+# 投稿成功の目印（post_saas.py が置き、Actions が見るだけ。2026-12-11）
+hc_ok
