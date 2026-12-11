@@ -64,3 +64,4 @@ for slot in ("morning", "noon", "evening"):
         print(f"   ・{g[0].get('salon_name')}  {g[1]} の{names[g[2]]}")
 print("\n" + ("✅ 次の実行で、埋め合わせも通知も出ません" if total == 0 else
               f"⚠️ このままだと {total}件が埋め合わせ・通知の対象です（止めていた枠なら、止めている間の実行が印を付けるまで再開を待つ）"))
+print(f"preview_next_run：確認済み（埋め合わせ・通知の対象 {total}件）")
