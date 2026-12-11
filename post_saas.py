@@ -2544,6 +2544,53 @@ def _scan_gaps(salons, days):
     return gaps
 
 
+PAUSE_NOTE = "わざと止めていた枠（投稿を止めている間の分は、あとから埋めない・知らせない）"
+PAUSE_RECENT_DAYS = 30
+
+
+def paused_salons():
+    """投稿を一時的に止めているアカウント（あとで再開する見込みがあるもの）。
+
+    解約で止めた人（saas_stop_dates.json に載っている）と、30日以上投稿していない
+    アカウント（試験用など）は入れない＝再開しないので印を付け続ける意味がない。"""
+    rows = supabase_get("salons", {"is_active": "eq.false", "select": "id,salon_name,is_active"})
+    # ⚠️ 絞り込みを相手任せにしない。返ってきた行が本当に「止めている」かをこちらでも見る
+    # （動いているアカウントの枠に印を付けると、その日の投稿が出なくなる）
+    rows = [r for r in rows if r.get("is_active") is False]
+    dates = load_stop_dates()
+    since = (datetime.now(timezone.utc) - timedelta(days=PAUSE_RECENT_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = []
+    for r in rows:
+        if (r.get("salon_name") or "") in dates:
+            continue
+        recent = supabase_get("post_logs", {"salon_id": f"eq.{r['id']}", "posted_at": f"gte.{since}",
+                                            "select": "id", "limit": "1"})
+        if recent:
+            out.append(r)
+    return out
+
+
+def mark_paused_slots():
+    """止めているアカウントの、今回までの枠に「片づいている」印を付ける。付けた数を返す。
+
+    ⚠️ 2026-12-11：nicoさんのアカウントの引っ越しで、夜に投稿を止めて朝8時に再開したら、
+    昼の実行が「朝の分が出ていない」と判断して埋め合わせを出し、⚠️のLINEが1通出た
+    （新しいアカウントに2本が続けて出た）。2026-11-26 にも、連携が切れていた間の枠で
+    「日をまたいだ未投稿」のLINEが出ている。
+    再開の入口は3つある（お客様の連携し直し・Stripeからの知らせ・手で戻す）。再開する側で
+    片づけると入口が増えたときに漏れるので、**止まっている間に、毎回の実行が印を付ける**。"""
+    today = _run_jst_date or datetime.now(JST).strftime("%Y-%m-%d")
+    yesterday = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
+    targets = [(yesterday, s) for s in ALL_SLOTS] + [(today, s) for s in EARLIER_SLOTS.get(SLOT, []) + [SLOT]]
+    n = 0
+    for salon in paused_salons():
+        for d, slot in targets:
+            if post_state.mark_paused(salon["id"], d, slot, PAUSE_NOTE):
+                n += 1
+                print(f"[pause] {salon.get('salon_name')}: {d} {slot} は止めていた枠として片づけました")
+    return n
+
+
 def check_previous_slot(salons):
     """出ていない枠を洗い出し、**その日のうちなら埋める・過ぎていれば知らせる**。
 
@@ -2682,6 +2729,14 @@ def main():
         # Supabase障害等。全サロン未投稿になるのに無通知だと気づけない
         _notify_line(f"🚨 SaaS投稿: サロン一覧の取得に失敗し全サロン未投稿です。\n{type(e).__name__}: {str(e)[:150]}")
         raise
+    # 止めているアカウントの枠に印を付ける（再開したあとに埋め合わせ・通知を出さないため）。
+    # 投稿の本編より先に、失敗しても本編は続ける
+    if not SALON_FILTER:
+        try:
+            mark_paused_slots()
+        except Exception as e:
+            print(f"[pause] 止めていた枠の印付けでエラー（本編は続行）: {str(e)[:150]}")
+
     if not salons:
         print("アクティブなサロンがありません")
         return

@@ -255,6 +255,32 @@ def acquire(salon_id: str, jst_date: str, slot: str, *, stale_sec: int = None,
     return _take("go", row)
 
 
+def mark_paused(salon_id: str, jst_date: str, slot: str, note: str) -> bool:
+    """投稿をわざと止めている間の枠に「片づいている」印を付ける。付けたら True。
+
+    すでに行がある枠（出した・途中・確認待ち）には触らない。
+    印は STATUS_ATTENTION を使う＝取りこぼしの点検（_scan_gaps）と回収（open_issues）の
+    どちらからも対象外になる。新しい状態を足さないのは、表の決まりを変えずに済ませるため。"""
+    op_id = make_op_id(salon_id, jst_date, slot)
+    if fetch(op_id) is not None:
+        return False
+    if not available():
+        _MEM[op_id] = {"op_id": op_id, "salon_id": salon_id, "jst_date": jst_date,
+                       "slot": slot, "status": STATUS_ATTENTION, "parts": [], "rev": 0,
+                       "payload": None, "note": note, "updated_at": _now_iso()}
+        return True
+    try:
+        _req("POST", TABLE, body={
+            "op_id": op_id, "salon_id": salon_id, "jst_date": jst_date,
+            "slot": slot, "status": STATUS_ATTENTION, "parts": [], "rev": 0, "note": note,
+        }, prefer="return=minimal")
+        return True
+    except urllib.error.HTTPError as e:
+        if e.code == 409:       # 同時に別の実行が行を作った
+            return False
+        raise StateError(f"止めていた枠の印を付けられませんでした HTTP {e.code}") from e
+
+
 def _take(action: str, row: dict):
     """条件付き更新（rev一致）で所有権を取る。取れなければ他の実行が持っている。
 
