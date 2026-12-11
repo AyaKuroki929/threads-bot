@@ -55,6 +55,9 @@ jobs:
       - name: 別のアカウントへ引っ越したとき、同じ契約の行を付け替えるか
         run: python3 tests/test_callback_migrate.py
 
+      - name: 止めていたアカウントを再開しても、止めていた間の枠を埋めない・知らせないか
+        run: python3 tests/test_paused_slots.py
+
   notify-on-failure:
     needs: test
     if: failure()
