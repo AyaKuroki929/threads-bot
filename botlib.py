@@ -726,6 +726,46 @@ _STIFF_OPENING = re.compile(
     r"聞いてほしくて|聞いてほしいです|聞いていただきたいです|読んでほしくて)")
 
 
+# ── 書くAI（2026-12-15 彩さんOK「ベモーレと個人とうらかたさんだけ変える」）──────────
+# この3アカウントの投稿の文は WRITER_MODEL が書く。呼べなかった・読めなかった時は今までのAIで書く。
+# クライアントのアカウントは今までどおり。
+WRITER_MODEL = "claude-fable-5-2"
+# 書く前に考える量。既定（high）だと3本書くのに今のAIの6〜12倍の出力を使い、12本で120〜150秒かかった。
+# low は12本で87秒・出力8,756（2026-12-15 見本で実測）。
+WRITER_EFFORT = os.environ.get("WRITER_EFFORT") or "low"
+WRITER_MAX_TOKENS = 16000
+WRITER_ACCOUNTS = {"bemolle_diet", "aya_kuroki_0929", "urakata_san_official"}
+DEFAULT_GEN_MODEL = "claude-sonnet-4-6"
+# 100万トークンあたりのドル（入力・キャッシュ書込・キャッシュ読込・出力）
+_PRICES = {WRITER_MODEL: (8, 10, 0.20, 40), DEFAULT_GEN_MODEL: (3, 3.75, 0.30, 15)}
+
+
+def writer_model(account: str) -> str:
+    """このアカウントの文を書くAI。今までどおりのアカウントは ""。"""
+    return WRITER_MODEL if account in WRITER_ACCOUNTS else ""
+
+
+def usage_usd(model: str, inp: int, cache_write: int, cache_read: int, out: int) -> float:
+    p = _PRICES[WRITER_MODEL] if str(model or "").startswith(WRITER_MODEL) else _PRICES[DEFAULT_GEN_MODEL]
+    return (inp * p[0] + cache_write * p[1] + cache_read * p[2] + out * p[3]) / 1_000_000
+
+
+# 「うち」を一人称に使わない（台帳：Threadsは「うち」を使わない＝「私」「ベモーレ」「当サロン」）。
+# 読む人の心の声（「」『』の中）と、「小さいうちの方が」「5つのうち3つ」は当てない。
+_UCHI = re.compile(r"(?<![ぁ-んァ-ヶ一-龥0-9０-９])うち(?=[はもがのにでを、])")
+_QUOTED = re.compile(r"[「『][^」』]*[」』]")
+
+
+def uchi_reason(post):
+    """一人称の「うち」があれば理由を返す。問題なければ None。"""
+    parts = post if isinstance(post, (list, tuple)) else [post]
+    for part in parts:
+        m = _UCHI.search(_QUOTED.sub("", str(part or "")))
+        if m:
+            return "一人称に「うち」を使っている（「私」「ベモーレ」「当サロン」にする）"
+    return None
+
+
 def stiff_opening_reason(post):
     """1部目の1行目が宣言になっていれば理由を返す。問題なければ None。"""
     if isinstance(post, (list, tuple)):

@@ -29,6 +29,7 @@ GEN_ATTEMPTS = 3               # 生成→読み取り→検証を通るまで�
 # 90秒の全体予算を使い切って3回目に行けず、補充が3回連続で失敗した（2026-09-21 実測）。
 # 直近30実行でこの枠の補充が成功した記録は0件。1回の期限と全体の予算を実際の生成時間に合わせる。
 CALL_TIMEOUT_SEC = int(os.environ.get("CALL_TIMEOUT_SEC", "120"))   # API 1回の通信期限
+WRITER_CALL_TIMEOUT_SEC = int(os.environ.get("WRITER_CALL_TIMEOUT_SEC", "200"))   # 書くAI（botlib.WRITER_MODEL）の1回の期限
 # この実行全体の期限（1アカウントあたり）。1回120秒×3試行＝360秒が丸ごと収まる長さにする
 # （300秒だと3回目が60秒しか使えず、60秒では終わらないので実質2回しか試せない）。
 # 短すぎると「3回試せる」と書いてあるのに2回で時間切れになる（2026-09-21 実測）。
@@ -111,26 +112,37 @@ def _extract_json_array(raw: str) -> list:
     raise ValueError("投稿として読めるJSON配列が見つからない")
 
 
-def _generate_valid_posts(client, system_prompt, user_prompt, label: str, keep_fn):
+def _generate_valid_posts(client, system_prompt, user_prompt, label: str, keep_fn, writer: str = ""):
     """生成→JSON読み取り→検証を「検証済みの投稿が1本以上残る」まで最大 GEN_ATTEMPTS 回。
     途切れ(max_tokens)・JSON崩れ・全件検証NG・API例外はすべて再試行の対象。
-    期限(_DEADLINE)が近いときは打ち切る。戻り値 = (投稿リスト, 失敗理由)。成功なら理由は ""。"""
+    期限(_DEADLINE)が近いときは打ち切る。戻り値 = (投稿リスト, 失敗理由)。成功なら理由は ""。
+
+    writer を渡すと、1回目だけそのAI（botlib.WRITER_MODEL）で書く。作れなかった時の2回目からは
+    今までのAIで書く（在庫を切らさない・2026-12-15）。"""
+    from botlib import WRITER_EFFORT, WRITER_MAX_TOKENS
     reason = ""
     for attempt in range(1, GEN_ATTEMPTS + 1):
         left = _time_left()
         if left < 20:
             return [], f"期限切れ（残り{int(left)}秒・{attempt - 1}回試行）"
+        use_writer = bool(writer) and attempt == 1
+        model = writer if use_writer else GEN_MODEL
+        # 書くAIは考える分だけ長くかかる（low で12本87秒を実測）ので、1回の期限を広げる
+        call_timeout = max(CALL_TIMEOUT_SEC, WRITER_CALL_TIMEOUT_SEC) if use_writer else CALL_TIMEOUT_SEC
+        extra = {"extra_body": {"output_config": {"effort": WRITER_EFFORT}}} if use_writer else {}
+        _t0 = time.monotonic()
         try:
             resp = client.with_options(
-                timeout=min(CALL_TIMEOUT_SEC, left), max_retries=0,   # 再試行は外側ループが担う（期限管理を一元化）
+                timeout=min(call_timeout, left), max_retries=0,   # 再試行は外側ループが担う（期限管理を一元化）
             ).messages.create(
                 # ⚠️ system_prompt は呼び出し側がすでにキャッシュ付きのブロック（リスト）で
                 # 組み立てている。ここでもう一度包むと二重になり、APIが
                 # 「system.0.text: Input should be a valid string」で全件弾く
                 # （2026-11-13 実際に踏んだ。ベモーレの作り直しが全滅）
-                model=GEN_MODEL, max_tokens=GEN_MAX_TOKENS,
+                model=model, max_tokens=WRITER_MAX_TOKENS if use_writer else GEN_MAX_TOKENS,
                 system=system_prompt,
                 messages=[{"role": "user", "content": user_prompt}],
+                **extra
             )
         except _RefillTimeout as e:
             return [], f"期限切れ（通信中に超過）: {e}"
@@ -138,7 +150,9 @@ def _generate_valid_posts(client, system_prompt, user_prompt, label: str, keep_f
             reason = f"API失敗: {e}"
             print(f"[generate] {label}: {reason} → 再試行 {attempt}/{GEN_ATTEMPTS}")
             continue
-        _log_usage(resp, label)
+        _log_usage(resp, label, model)
+        if use_writer:
+            print(f"[usage] {label}: {model} effort={WRITER_EFFORT} {time.monotonic() - _t0:.0f}秒")
         if getattr(resp, "stop_reason", None) == "max_tokens":
             reason = "出力が上限で途切れた"
             print(f"[generate] {label}: {reason} → 再試行 {attempt}/{GEN_ATTEMPTS}")
@@ -165,7 +179,7 @@ FIRST_PART_MAX = 160
 _USAGE_TOTAL = {"in": 0, "cache_write": 0, "cache_read": 0, "out": 0}
 
 
-def _log_usage(resp, label: str) -> None:
+def _log_usage(resp, label: str, model: str = "") -> None:
     """1回ごとのトークン数を出し、最後に合計も出せるようにためる（2026-11-12）。"""
     u = getattr(resp, "usage", None)
     if u is None:
@@ -176,6 +190,9 @@ def _log_usage(resp, label: str) -> None:
     _USAGE_TOTAL["cache_write"] += cw
     _USAGE_TOTAL["cache_read"] += cr
     _USAGE_TOTAL["out"] += u.output_tokens
+    from botlib import usage_usd
+    _USAGE_TOTAL["usd"] = _USAGE_TOTAL.get("usd", 0.0) + usage_usd(
+        model if model != GEN_MODEL else "", u.input_tokens, cw, cr, u.output_tokens)
     print(f"[usage] {label}: 入力{u.input_tokens} / キャッシュ書込{cw} / "
           f"キャッシュ読込{cr} / 出力{u.output_tokens}")
 
@@ -183,8 +200,7 @@ def _log_usage(resp, label: str) -> None:
 def print_usage_total() -> None:
     """この実行で使ったトークンの合計と、ざっくりの金額。"""
     t = _USAGE_TOTAL
-    usd = (t["in"] * 3 + t["cache_write"] * 3.75 + t["cache_read"] * 0.30
-           + t["out"] * 15) / 1_000_000
+    usd = t.get("usd", 0.0)      # 呼んだAIごとの単価で足してある（botlib.usage_usd）
     if not any(t.values()):
         return
     print(f"[usage] この実行の合計: 入力{t['in']:,} / キャッシュ書込{t['cache_write']:,} / "
@@ -645,10 +661,10 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
                         checked.append(x)
                 kept = checked
             # 最終バリデーション（非SaaSと同じ防波堤。SaaSだけ素通りしていた・2026-09-21 Sol指摘）
-            from botlib import validate_post_content
+            from botlib import validate_post_content, uchi_reason
             out = []
             for x in kept:
-                r = validate_post_content(x)
+                r = validate_post_content(x) or uchi_reason(x)
                 if r:
                     print(f"[generate/saas] {_slot}: 検証NGで除外 → {r}: {str(x)[:60]}")
                 else:
@@ -656,8 +672,10 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
             return out
 
         try:
+            from botlib import writer_model
             new_posts, why = _generate_valid_posts(client, system_prompt, user_prompt,
-                                               f"{salon_name} {slot}", _keep)
+                                               f"{salon_name} {slot}", _keep,
+                                               writer=writer_model(salon_name))
         except _RefillTimeout as e:
             new_posts, why = [], f"期限切れ: {e}"
         if not new_posts:

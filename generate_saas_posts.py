@@ -1486,6 +1486,10 @@ def _log_usage(resp, label: str) -> None:
     _USAGE_TOTAL["cache_write"] += cw
     _USAGE_TOTAL["cache_read"] += cr
     _USAGE_TOTAL["out"] += u.output_tokens
+    from botlib import usage_usd
+    _USAGE_TOTAL["usd"] = _USAGE_TOTAL.get("usd", 0.0) + usage_usd(
+        getattr(resp, "model", "") if str(getattr(resp, "model", "")).startswith("claude-fable") else "",
+        u.input_tokens, cw, cr, u.output_tokens)
     print(f"[usage] {label}: 入力{u.input_tokens} / キャッシュ書込{cw} / "
           f"キャッシュ読込{cr} / 出力{u.output_tokens}")
 
@@ -1493,9 +1497,8 @@ def _log_usage(resp, label: str) -> None:
 def print_usage_total() -> None:
     """この実行で使ったトークンの合計と、ざっくりの金額。"""
     t = _USAGE_TOTAL
-    # Sonnet 4.6: 入力 $3 / 出力 $15 / キャッシュ書込 $3.75 / キャッシュ読込 $0.30（per 1M）
-    usd = (t["in"] * 3 + t["cache_write"] * 3.75 + t["cache_read"] * 0.30
-           + t["out"] * 15) / 1_000_000
+    # 金額は呼んだAIごとの単価で足してある（botlib.usage_usd）
+    usd = t.get("usd", 0.0)
     print(f"[usage] この実行の合計: 入力{t['in']:,} / キャッシュ書込{t['cache_write']:,} / "
           f"キャッシュ読込{t['cache_read']:,} / 出力{t['out']:,} / 約${usd:.2f}")
 
@@ -1510,7 +1513,7 @@ def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None
     model は見本（preview_gen.py）で書くAIを変えて試す時だけ渡す。渡さなければ今までどおり。"""
     new_posts = None
     last_error = None
-    for attempt in range(3):
+    for attempt in range(2 if model else 3):     # 書くAIは2回まで（だめなら今までのAIへ回す）
         prompt = user_prompt if attempt == 0 else user_prompt + _RETRY_FORMAT_NOTE
         try:
             # ルール全文（1〜2万字）は毎回そのまま送るので、同じサロンの3枠・
@@ -1541,7 +1544,8 @@ def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None
             end = raw.rfind("]") + 1
             if start == -1 or end == 0:
                 last_error = "JSONが見つからない"
-                print(f"[saas] {label} (試行{attempt+1}): {last_error}")
+                print(f"[saas] {label} (試行{attempt+1}): {last_error}"
+                      f"（stop_reason={getattr(resp, 'stop_reason', '?')}・先頭: {raw[:60]!r}）")
                 continue
             candidate = raw[start:end]
             try:
@@ -1582,6 +1586,10 @@ def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None
                        "（この通知は解除日まで出しません）")
                 raise _UsageLimitReached(last_error)
             break
+    if new_posts is None and model:
+        # 書くAIで作れなかった時は、今までのAIで書く（在庫を切らさない）
+        print(f"[saas] {label}: {model} で作れなかった（{str(last_error)[:80]}）→ 今までのAIで書く")
+        return _ask_model(client, system_prompt, user_prompt, label, keep_fn=keep_fn)
     return new_posts, last_error
 
 
@@ -2244,9 +2252,11 @@ def generate_for_salon(salon: dict):
         area = area_for_opening(salon, posts.get(TOPIC_KEY))
         system_prompt, user_prompt = build_prompts(rules, slot, GENERATE_COUNT, existing, area=area)
 
+        from botlib import writer_model, WRITER_EFFORT
         new_posts, last_error = _ask_model(client, system_prompt, user_prompt,
                                            f"{salon_name} {slot}",
-                                           keep_fn=_keep_valid_shape)
+                                           keep_fn=_keep_valid_shape,
+                                           model=writer_model(safe_name), effort=WRITER_EFFORT)
 
         if new_posts is None:
             # ここではLINEを送らない。この枠が本当に埋まらなかったかは
@@ -2262,6 +2272,14 @@ def generate_for_salon(salon: dict):
         if len(new_posts) < _before:
             print(f"[saas] {salon_name} {slot}: 話し方が合わない {_before - len(new_posts)}本を除外"
                   f"（関西弁が入っていない）")
+        # 書くAIを変えた3アカウントは、一人称の「うち」を保存しない（台帳の決まり・2026-12-15）。
+        # style_reason に入れると在庫の検査（audit_pool）の数まで変わるので、作る時だけここで見る
+        from botlib import WRITER_ACCOUNTS, uchi_reason
+        if safe_name in WRITER_ACCOUNTS:
+            _before = len(new_posts)
+            new_posts = [p for p in new_posts if not uchi_reason(p)]
+            if len(new_posts) < _before:
+                print(f"[saas] {salon_name} {slot}: 一人称の「うち」が入った {_before - len(new_posts)}本を除外")
         # ⚠️ 判断材料投稿だけでなく、通常の投稿にも事実照合を当てる。
         # 共感やストーリーの投稿でも「初回7,777円」「新宿駅から3分」のような
         # ヒアリングに無い事実がまぎれこむ（2026-09-13 Sol指摘）。
