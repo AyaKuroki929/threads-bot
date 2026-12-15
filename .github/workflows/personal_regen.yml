@@ -57,6 +57,7 @@ jobs:
           ROUNDS: ${{ github.event.inputs.rounds }}
           MIN_NEW: ${{ github.event.inputs.min_new }}
           ACCOUNT: ${{ github.event.inputs.account }}
+          REFILL_DEADLINE_SEC: "660"   # 1回まわす分の時間の上限（書くAIは1枠90〜150秒かかる・2026-12-15）
         run: python3 rebuild_personal_pool.py
 
       - name: 非公開の素材を消す（commitに混ぜない）

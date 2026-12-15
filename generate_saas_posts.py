@@ -751,7 +751,8 @@ def b2b_to_rules(salon: dict) -> str:
 ### ① 画面で何が分かるか（1投稿で1つだけ）
 実物にある物だけを書く。毎日見る3つ＝売上（施術／物販）・来店人数（新規／既存）・今月ここまでの合計と達成率。
 お客様と在庫の画面＝よく来てくださっているお客様・来店が空いている方・残りが少ない商品。
-月報は自動で作られる。「売上を1回入れるだけで、顧客・在庫・売上・予約がつながる」が仕組みの中身。
+月報は自動で作られる。「売上を1回入れるだけで、顧客・在庫・売上がつながる」が仕組みの中身。
+⚠️ 予約の機能には触れない（「予約もつながる」「予約の管理」と書かない）。書いてよい機能は、売上・在庫・顧客・リマインドだけ。
 ⚠️ ここに無い画面・項目を作らない。
 
 ### ② 使い始めの不安を消す
@@ -2280,6 +2281,12 @@ def generate_for_salon(salon: dict):
             new_posts = [p for p in new_posts if not uchi_reason(p)]
             if len(new_posts) < _before:
                 print(f"[saas] {salon_name} {slot}: 一人称の「うち」が入った {_before - len(new_posts)}本を除外")
+        # うらかたさんは予約の機能に触れない（書いてよい機能は売上・在庫・顧客・リマインドだけ・2026-12-15 彩さん）
+        if safe_name == "urakata_san_official":
+            _before = len(new_posts)
+            new_posts = [p for p in new_posts if "予約" not in "".join(str(x) for x in (p if isinstance(p, list) else [p]))]
+            if len(new_posts) < _before:
+                print(f"[saas] {salon_name} {slot}: 「予約」に触れた {_before - len(new_posts)}本を除外")
         # ⚠️ 判断材料投稿だけでなく、通常の投稿にも事実照合を当てる。
         # 共感やストーリーの投稿でも「初回7,777円」「新宿駅から3分」のような
         # ヒアリングに無い事実がまぎれこむ（2026-09-13 Sol指摘）。
