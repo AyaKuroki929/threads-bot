@@ -6,6 +6,7 @@
 ## 📝 変更履歴（運用に影響する変更のみ）
 
 - 2026-12-15 Threads：ベモーレ（bemolle_diet）・個人（aya_kuroki_0929）・うらかたさん（urakata_san_official）の投稿の文を書くAIを claude-fable-5-2 に変更（彩さんOK）。クライアントのアカウントは今までどおり claude-sonnet-4-6。設定は `botlib.py` の WRITER_MODEL・WRITER_ACCOUNTS・WRITER_EFFORT（考える量＝low。既定の high は12本に120〜150秒かかり費用も約2倍）。書くAIで作れない時は今までのAIで書く（ベモーレ・個人＝1回目だけ書くAI／うらかたさん＝2回まで書くAI）。この3つは、一人称の「うち」が入った投稿を保存しない（`botlib.uchi_reason`・「」の中は見ない）。補充の時間の上限を広げた（post_saas.yml：1アカウント660秒・補充の工程24分・全体65分）。見本は preview_gen.yml に model と effort を入れて作る（投稿しない）。費用の見込み：3アカウントで月10〜15ドル増（low で1回12本＝約0.35〜0.45ドル・実測）。元に戻す時は WRITER_ACCOUNTS を空にする。
+- 2026-12-15 うらかたさんのThreads：決まりの文から予約の機能を外した（書いてよい機能は売上・在庫・顧客・リマインドだけ・彩さん指示）。「予約」に触れた投稿は保存しない（generate_saas_posts.generate_for_salon）。元の文は saas_local_salons.json と b2b_to_rules の①。在庫の作り直し（個人・ベモーレ＝personal_regen.yml）は1回まわす分の上限を660秒にした。
 **2026-12-08 ストーリーの折り返しを直した（言葉の途中で折らない・「。」の後は行を変える）**
 - 12/6（日・定休日）の7時で「たくさんのご感想をいただきありが／とうございました。」と折れた。折る場所を言葉のまとまりの切れ目だけに限り、行数が少なく長さがそろう折り方を選ぶ。「。」の後は次の文を同じ行に並べない。7時・18時・20時・DMのお知らせ・8時のセットに共通（story/styled_image.py の wrap・見張りは tests/test_phrase_wrap.py）。文言は変えない。
 
