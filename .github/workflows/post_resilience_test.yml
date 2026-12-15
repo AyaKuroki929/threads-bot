@@ -58,6 +58,9 @@ jobs:
       - name: 止めていたアカウントを再開しても、止めていた間の枠を埋めない・知らせないか
         run: python3 tests/test_paused_slots.py
 
+      - name: 前の日の実行が遅れて動いても、本来の時刻より前に出さないか
+        run: python3 tests/test_slot_time_guard.py
+
   notify-on-failure:
     needs: test
     if: failure()

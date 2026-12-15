@@ -42,10 +42,15 @@ jobs:
             VALID_START=0; VALID_END=24
           else
             case "${{ github.event.schedule }}" in
-              "0 2 * * *")  SLOT="morning"; VALID_START=5;  VALID_END=13 ;;
-              "0 7 * * *")  SLOT="noon";    VALID_START=11; VALID_END=19 ;;
-              "0 14 * * *") SLOT="evening"; VALID_START=17; VALID_END=24 ;;
-              *) SLOT="morning"; VALID_START=0; VALID_END=24 ;;
+              # ⚠️ 始まりは「投稿の時刻（朝7時・昼12時・夜21時）の1時間後」にする。
+              # 以前は朝5時・昼11時・夜17時から確認してよい決まりで、GitHubが前の日の確認を
+              # 約19時間遅れて朝5:55に動かした時、まだ出る前の朝の分を「出ていない」と判断して
+              # 出し直した（2026-12-16・ベモーレと個人の朝の分が5:56に出た）
+              "0 2 * * *")  SLOT="morning"; VALID_START=8;  VALID_END=13 ;;
+              "0 7 * * *")  SLOT="noon";    VALID_START=13; VALID_END=19 ;;
+              "0 14 * * *") SLOT="evening"; VALID_START=22; VALID_END=24 ;;
+              # 知らない予定から動いた時も、朝の確認と同じ時間帯だけにする（以前は何時でも動いてよい決まりだった）
+              *) SLOT="morning"; VALID_START=8; VALID_END=13 ;;
             esac
           fi
           HOUR_JST=$(TZ=Asia/Tokyo date '+%-H')

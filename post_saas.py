@@ -1723,8 +1723,22 @@ def mark_promo_used(text):
 # 「未確定のまま終わった枠」は、時間帯ガードにも日付にも縛らずに回収する。
 # ここが無いと「次の実行が解決します」が成立しない（op_idに日付が入るため、
 # 翌日は別の行になって前日の未完行を誰も見ない・2026-09-12 Sol指摘#5）。
-# スロットごとの想定JST時間帯（遅延した予備cronを弾く）。テストから差し替えられるよう外に出す
-SLOT_JST_WINDOWS = {"morning": range(5, 11), "noon": range(11, 17), "evening": range(19, 24)}
+# スロットごとの想定JST時間帯（遅延した予備cronを弾く）。テストから差し替えられるよう外に出す。
+# ⚠️ 始まりは「その枠を本来出す時刻」にそろえる（朝7時・昼12時・夜21時）。
+# 以前は朝5時・昼11時・夜19時から出してよい決まりだった。GitHubの定時実行が19〜22時間遅れると、
+# 前の日の実行が翌日の本来の時刻より前に動き、早く出てしまう
+# （2026-12-15 夜の予備が翌日19:11に動いて全9アカウントの夜の分が19:13に出た／
+#   2026-12-16 朝の確認が5:55に動いてベモーレと個人の朝の分が5:56に出た）。
+SLOT_JST_WINDOWS = {"morning": range(7, 11), "noon": range(12, 17), "evening": range(21, 24)}
+
+
+def slot_not_yet(slot: str, jst_hour: int = None) -> bool:
+    """その枠を出す時刻が、今日まだ来ていないか。"""
+    win = SLOT_JST_WINDOWS.get(slot)
+    if win is None:
+        return False
+    hour = datetime.now(JST).hour if jst_hour is None else jst_hour
+    return hour < win.start
 
 RECOVER_DAYS = int(os.environ.get("RECOVER_DAYS", "3"))
 RECOVER_MAX = int(os.environ.get("RECOVER_MAX", "5"))
@@ -2535,6 +2549,9 @@ def _scan_gaps(salons, days):
             for slot in ALL_SLOTS:
                 if d == today and slot not in EARLIER_SLOTS.get(SLOT, []) and slot != SLOT:
                     continue        # 今日のまだ来ていない枠は対象外
+                if d == today and slot_not_yet(slot):
+                    continue        # 前の日の実行が遅れて今日動いた時、今日の時刻前の枠を「出ていない」と数えない
+                                    # （夜の実行が翌朝に動くと、今日の朝・昼を埋め合わせで先に出してしまう）
                 if d == today and slot == SLOT:
                     continue        # 今回の枠は本編が担当
                 op_id = post_state.make_op_id(salon["id"], d, slot)
@@ -2768,13 +2785,16 @@ def main():
     # **時間帯を過ぎた遅れの発火は、その日の取りこぼしを埋める実行として通す**。
     # これをしないと、昼・夜は事実上1回しか投稿の機会がない
     # （GitHubの定期実行は実測で2〜4時間半遅れる）。
+    jst_hour = datetime.now(JST).hour
+    win = SLOT_JST_WINDOWS.get(SLOT)
+    # ⚠️ アカウントを1つ指定した実行（投稿の確認からの出し直し）も、時刻の関所を通す。
+    # 以前は指定があると時刻を見ず、朝5:55に出し直しが動いて朝の分が早く出た（2026-12-16）。
+    # 試し実行（何も出さない）だけは時刻に関係なく通す
+    if slot_not_yet(SLOT, jst_hour) and (not SALON_FILTER or not DRY_RUN):
+        print(f"[SKIP-ALL] {SLOT} はまだ時間前（現在 {jst_hour}時JST／{win.start}時から）"
+              "→ 先出しはしません")
+        return
     if not SALON_FILTER:
-        jst_hour = datetime.now(JST).hour
-        win = SLOT_JST_WINDOWS.get(SLOT)
-        if win is not None and jst_hour < win.start:
-            print(f"[SKIP-ALL] {SLOT} はまだ時間前（現在 {jst_hour}時JST／{win.start}時から）"
-                  "→ 先出しはしません")
-            return
         if win is not None and jst_hour not in win:
             print(f"[LATE] {SLOT} の時間帯を過ぎています（現在 {jst_hour}時JST）"
                   "→ その日の取りこぼしを埋める実行として続けます")

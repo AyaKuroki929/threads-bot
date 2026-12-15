@@ -277,8 +277,8 @@ MUTATIONS = [
      "            return\n"
      '            print(f"[LATE] {SLOT} の時間帯を過ぎています（現在 {jst_hour}時JST）"'),
     ("まだ来ていないスロットを先出ししない",
-     "        if win is not None and jst_hour < win.start:",
-     "        if False and jst_hour < win.start:"),
+     "    if slot_not_yet(SLOT, jst_hour) and (not SALON_FILTER or not DRY_RUN):",
+     "    if False and (not SALON_FILTER or not DRY_RUN):"),
     ("1つ前のスロットの取りこぼしを埋める",
      "            check_previous_slot(salons)",
      "            pass"),
