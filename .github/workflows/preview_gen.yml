@@ -23,6 +23,10 @@ on:
         description: '書くAIを変えて試す時だけ入れる（例 claude-fable-5-2。空欄なら本番と同じ）'
         required: false
         default: ''
+      effort:
+        description: '書くAIを変えた時の、考える量（low / medium / high。空欄なら既定）'
+        required: false
+        default: ''
 
 jobs:
   preview:
@@ -49,6 +53,7 @@ jobs:
           PREVIEW_SLOTS: ${{ github.event.inputs.slots }}
           PREVIEW_AREA: ${{ github.event.inputs.area }}
           PREVIEW_MODEL: ${{ github.event.inputs.model }}
+          PREVIEW_EFFORT: ${{ github.event.inputs.effort }}
         run: python3 preview_gen.py "${{ github.event.inputs.salon_name }}"
 
       - name: 後片付け

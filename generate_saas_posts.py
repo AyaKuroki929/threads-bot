@@ -14,6 +14,7 @@ import json
 import os
 import sys
 import re
+import time
 import urllib.request
 import urllib.parse
 from pathlib import Path
@@ -1499,7 +1500,8 @@ def print_usage_total() -> None:
           f"キャッシュ読込{t['cache_read']:,} / 出力{t['out']:,} / 約${usd:.2f}")
 
 
-def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None, model: str = ""):
+def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None, model: str = "",
+               effort: str = ""):
     """モデルにJSON配列を書かせる。3回まで試し、(投稿リスト or None, 最後のエラー) を返す。
 
     keep_fn を渡すと「JSONは読めたが保存できる形の投稿が0本」のときも作り直す。
@@ -1514,6 +1516,10 @@ def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None
             # ルール全文（1〜2万字）は毎回そのまま送るので、同じサロンの3枠・
             # 作り直しの各回で繰り返し同じ内容を課金していた。キャッシュに乗せると
             # 2回目以降の入力が約1/10になる（中身は変わらない・2026-11-12）
+            # 書くAIを変えた時だけ、書く前に考える量（effort）を指定する。指定しないと考える量が
+            # 多く、3本書くのに今のAIの6〜12倍の出力を使った（2026-12-15 見本で実測）
+            extra = {"extra_body": {"output_config": {"effort": effort}}} if (model and effort) else {}
+            _t0 = time.monotonic()
             resp = client.messages.create(
                 model=model or "claude-sonnet-4-6",
                 # 書くAIを変えた時は、考える分も出力に数えられるので上限を広げる
@@ -1523,9 +1529,12 @@ def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None
                 system=(system_prompt if isinstance(system_prompt, list) else
                         [{"type": "text", "text": system_prompt,
                           "cache_control": {"type": "ephemeral"}}]),
-                messages=[{"role": "user", "content": prompt}]
+                messages=[{"role": "user", "content": prompt}],
+                **extra
             )
             _log_usage(resp, label)
+            if model:
+                print(f"[usage] {label}: {model} effort={effort or '既定'} {time.monotonic() - _t0:.0f}秒")
             raw = "".join(getattr(b, "text", "") for b in resp.content
                           if getattr(b, "type", "") == "text").strip()
             start = raw.find("[")

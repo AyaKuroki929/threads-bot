@@ -35,6 +35,7 @@ SLOTS = (os.environ.get("PREVIEW_SLOTS") or "morning,noon,evening").split(",")
 AREA = (os.environ.get("PREVIEW_AREA") or "").strip()
 # 書くAIを変えて試す時だけ入れる（空なら本番と同じAI）。2026-12-15 彩さん「見本作って」
 MODEL = (os.environ.get("PREVIEW_MODEL") or "").strip()
+EFFORT = (os.environ.get("PREVIEW_EFFORT") or "").strip()
 
 
 def collect_salons():
@@ -83,7 +84,7 @@ def preview_by_rules_file(rules_file, label, client):
         system_prompt, user_prompt = _gp.build_saas_prompts(
             label, rules, slot, _pool.get(slot) or [], COUNT)
         posts, err = _ask_model(client, system_prompt, user_prompt,
-                                f"preview {label} {slot}", keep_fn=_keep_valid_shape, model=MODEL)
+                                f"preview {label} {slot}", keep_fn=_keep_valid_shape, model=MODEL, effort=EFFORT)
         print(f"\n========== {slot} ==========")
         if not posts:
             print(f"（生成できませんでした: {err}）")
@@ -118,7 +119,7 @@ def preview(salon, client):
         # 本番は在庫の _topic から地名を取る。プレビューは在庫を読まないので PREVIEW_AREA で渡す
         system_prompt, user_prompt = build_prompts(rules, slot, COUNT, area=AREA)
         posts, err = _ask_model(client, system_prompt, user_prompt,
-                                f"preview {file_key} {slot}", keep_fn=_keep_valid_shape, model=MODEL)
+                                f"preview {file_key} {slot}", keep_fn=_keep_valid_shape, model=MODEL, effort=EFFORT)
         print(f"\n========== {slot} ==========")
         if not posts:
             print(f"（生成できませんでした: {err}）")
