@@ -1499,11 +1499,13 @@ def print_usage_total() -> None:
           f"キャッシュ読込{t['cache_read']:,} / 出力{t['out']:,} / 約${usd:.2f}")
 
 
-def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None):
+def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None, model: str = ""):
     """モデルにJSON配列を書かせる。3回まで試し、(投稿リスト or None, 最後のエラー) を返す。
 
     keep_fn を渡すと「JSONは読めたが保存できる形の投稿が0本」のときも作り直す。
-    ここで諦めると、その枠は1本も補充されないまま在庫が尽きる（2026-10-26）。"""
+    ここで諦めると、その枠は1本も補充されないまま在庫が尽きる（2026-10-26）。
+
+    model は見本（preview_gen.py）で書くAIを変えて試す時だけ渡す。渡さなければ今までどおり。"""
     new_posts = None
     last_error = None
     for attempt in range(3):
@@ -1513,8 +1515,9 @@ def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None
             # 作り直しの各回で繰り返し同じ内容を課金していた。キャッシュに乗せると
             # 2回目以降の入力が約1/10になる（中身は変わらない・2026-11-12）
             resp = client.messages.create(
-                model="claude-sonnet-4-6",
-                max_tokens=8000,
+                model=model or "claude-sonnet-4-6",
+                # 書くAIを変えた時は、考える分も出力に数えられるので上限を広げる
+                max_tokens=16000 if model else 8000,
                 # 文字列ならここでキャッシュ付きに包む。すでにブロックのリストなら
                 # そのまま渡す（二重に包むとAPIが全件弾く・2026-11-13 個人側で踏んだ）
                 system=(system_prompt if isinstance(system_prompt, list) else
@@ -1523,7 +1526,8 @@ def _ask_model(client, system_prompt, user_prompt: str, label: str, keep_fn=None
                 messages=[{"role": "user", "content": prompt}]
             )
             _log_usage(resp, label)
-            raw = resp.content[0].text.strip()
+            raw = "".join(getattr(b, "text", "") for b in resp.content
+                          if getattr(b, "type", "") == "text").strip()
             start = raw.find("[")
             end = raw.rfind("]") + 1
             if start == -1 or end == 0:

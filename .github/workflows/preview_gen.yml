@@ -19,6 +19,10 @@ on:
         description: '【地域名】で始める投稿を試すときの地名（例 豊中市。空欄なら付けない）'
         required: false
         default: ''
+      model:
+        description: '書くAIを変えて試す時だけ入れる（例 claude-fable-5-2。空欄なら本番と同じ）'
+        required: false
+        default: ''
 
 jobs:
   preview:
@@ -44,6 +48,7 @@ jobs:
           PREVIEW_COUNT: ${{ github.event.inputs.count }}
           PREVIEW_SLOTS: ${{ github.event.inputs.slots }}
           PREVIEW_AREA: ${{ github.event.inputs.area }}
+          PREVIEW_MODEL: ${{ github.event.inputs.model }}
         run: python3 preview_gen.py "${{ github.event.inputs.salon_name }}"
 
       - name: 後片付け
