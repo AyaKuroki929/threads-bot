@@ -70,6 +70,7 @@ jobs:
           SQUARE_ACCESS_TOKEN: ${{ secrets.SQUARE_ACCESS_TOKEN }}
           SQUARE_LOCATION_BEMOLLE: ${{ secrets.SQUARE_LOCATION_BEMOLLE }}
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.ADMIN_NOTIFY_LINE_TOKEN }}
+          SUBSK_CONFIG: ${{ secrets.SUBSK_CONFIG }}
         run: |
           # スケジュール発火時は cron 式からコマンドを判定、手動時は inputs を使う
           case "${{ github.event.schedule }}" in
