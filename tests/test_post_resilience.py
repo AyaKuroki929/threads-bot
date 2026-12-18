@@ -3248,7 +3248,7 @@ cases = [
     ("https://www.instagram.com/familie_suita_hiromi?igsh=abc&utm_source=qr",
      "familie_suita_hiromi"),
     ("https://www.instagram.com/tubamenosu_princess", "tubamenosu_princess"),
-    ("https://instagram.com/aya_kuroki_0929/", "aya_kuroki_0929"),
+    ("https://instagram.com/aya_kuroki_ai/", "aya_kuroki_ai"),
     ("@handle_only", "handle_only"),
     ("https://www.instagram.com/", None),      # ユーザー名が無い
     ("", None),
@@ -3691,13 +3691,13 @@ check("ツリーの事実照合が全件正しい", not _bad2, _bad2)
 # ── 公式LINEの診断の案内（2026-12-08 彩さん「毎回じゃないけど、たまに付けるのが大事」）──
 print("\n[公式LINEの診断の案内]")
 _lc = post_saas._LINE_CTA
-_p_b, _p_a = _lc["bemolle_diet"]["prob"], _lc["aya_kuroki_0929"]["prob"]
-_lc["bemolle_diet"]["prob"] = 1.0; _lc["aya_kuroki_0929"]["prob"] = 1.0
+_p_b, _p_a = _lc["bemolle_diet"]["prob"], _lc["aya_kuroki_ai"]["prob"]
+_lc["bemolle_diet"]["prob"] = 1.0; _lc["aya_kuroki_ai"]["prob"] = 1.0
 _o, _a = _real_line_cta("bemolle_diet", ["1部目", "食事の話です。"])
 check("ベモーレ：合う回は最後の部の終わりに添える",
       _a and _o[0] == "1部目" and _o[1].startswith("食事の話です。\n\n")
       and _o[1].endswith("https://bemolle.shikisai.work/r/2n8iJF") and "無料" in _o[1], _o)
-_o, _a = _real_line_cta("aya_kuroki_0929", ["1部目", "売上の話です。"])
+_o, _a = _real_line_cta("aya_kuroki_ai", ["1部目", "売上の話です。"])
 check("個人：サロンの健康診断の案内とThreads用の入口",
       _a and _o[1].endswith("https://urakatasan.shikisai.work/r/eOmKG4") and "サロンの健康診断" in _o[1], _o)
 check("合わない回には添えない",
@@ -3710,7 +3710,7 @@ check("500字を超えるなら添えない",
       _real_line_cta("bemolle_diet", ["1部目", "食事" + "あ" * 450])[1] is False)
 _lc["bemolle_diet"]["prob"] = 0.0
 check("確率0なら添えない", _real_line_cta("bemolle_diet", ["1部目", "食事の話です。"])[1] is False)
-_lc["bemolle_diet"]["prob"] = _p_b; _lc["aya_kuroki_0929"]["prob"] = _p_a
+_lc["bemolle_diet"]["prob"] = _p_b; _lc["aya_kuroki_ai"]["prob"] = _p_a
 check("頻度は毎回に近くしない（3本に1本まで）", all(0 < c["prob"] <= 0.34 for c in _lc.values()),
       {k: c["prob"] for k, c in _lc.items()})
 check("案内の文には無料と書き、URLは文の外に置く",

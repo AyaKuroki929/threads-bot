@@ -19,10 +19,12 @@ on:
       - "generate_posts.py"
       - "rebuild_personal_pool.py"
       - "scripts/check_post_pipeline.py"
+      # 古い個人アカウントへの案内（出す日・出す先）
+      - "announce_old_account.py"
       # 解約の通知で、お伝えした停止日より早く投稿を止めないか
       - "saas_app/api/stripe_webhook.py"
       - "GENERATE_RULES_personal.md"
-      - "posts_saas/posts_aya_kuroki_0929.json"
+      - "posts_saas/posts_aya_kuroki_ai.json"
       - ".github/workflows/personal_regen.yml"
   workflow_dispatch:
 
@@ -60,6 +62,9 @@ jobs:
 
       - name: 前の日の実行が遅れて動いても、本来の時刻より前に出さないか
         run: python3 tests/test_slot_time_guard.py
+
+      - name: 古い個人アカウントへの案内が、決めた日・決めた先にだけ出るか
+        run: python3 tests/test_announce_old_account.py
 
   notify-on-failure:
     needs: test

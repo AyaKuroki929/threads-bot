@@ -2,7 +2,7 @@
 """「作り直したファイル」と「実際に配信されるファイル」が同じかを機械で確かめる。
 
 2026-11-02の事故：個人アカウントの在庫を作り直したが、書いた先は posts_personal.json、
-配信が読むのは posts_saas/posts_aya_kuroki_0929.json だった。名前が似ているので人の
+配信が読むのは posts_saas/posts_aya_kuroki_ai.json だった。名前が似ているので人の
 目視では見分けられず、古いコンセプトの投稿が流れ続けた。
 
 ここで見るのは4つ：
@@ -24,7 +24,7 @@ _BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _BASE)
 import post_concept  # noqa: E402
 
-SALON = "aya_kuroki_0929"
+SALON = "aya_kuroki_ai"
 problems = []
 
 

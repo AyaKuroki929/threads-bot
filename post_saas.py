@@ -583,7 +583,7 @@ _LINE_CTA = {
             "無料なので、気になる方は受けてみてください。",
         ],
     },
-    "aya_kuroki_0929": {
+    "aya_kuroki_ai": {
         "url": "https://urakatasan.shikisai.work/r/eOmKG4",
         "prob": 0.2,
         "match": re.compile(
@@ -1575,7 +1575,7 @@ def log_post(salon_id, slot, text, op_id, posted_at=None):
 # 安全網は維持：post_saasが失敗すれば更新されず、heartbeatが従来どおりリカバリする。
 _LAST_RUN_FILES = {
     "bemolle_diet": "last_run.json",
-    "aya_kuroki_0929": "last_run_personal.json",
+    "aya_kuroki_ai": "last_run_personal.json",
 }
 
 
@@ -1634,9 +1634,9 @@ def _sync_last_run_now(salon_name, slot):
 
 
 # ── 月曜夜の宣伝枠（個人アカのみ） ───────────────────────────────
-# 個人アカ(@aya_kuroki_0929)の月曜21時だけ、通常の投稿に代えて「とうこさん」の
+# 個人アカ(@aya_kuroki_ai)の月曜21時だけ、通常の投稿に代えて「とうこさん」の
 # 宣伝を画像付きで出す。文章は毎週変える（generate_promo_posts.py が在庫を補充）。
-PROMO_SALON = "aya_kuroki_0929"
+PROMO_SALON = "aya_kuroki_ai"
 PROMO_SLOT = "evening"
 PROMO_POOL_FILE = os.path.join(os.path.dirname(__file__), "promo_posts_personal.json")
 PROMO_USED_FILE = os.path.join(os.path.dirname(__file__), "promo_used_personal.json")
@@ -2978,7 +2978,7 @@ def main():
 
     # 自アカ(bemolle/個人)が失敗していなければ healthcheck ping 許可の印を置く。
     # クライアント1件の失敗でHC pingが欠落→deadman workerの「GH Actions障害」誤報を防ぐ。
-    own_accounts = {"bemolle_diet", "aya_kuroki_0929"}
+    own_accounts = {"bemolle_diet", "aya_kuroki_ai"}
     failed_names = set(results["token_expired"]) | {e.split(":", 1)[0] for e in results["error"]}
     if not (own_accounts & failed_names) and not DRY_RUN:
         try:

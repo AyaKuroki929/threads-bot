@@ -734,7 +734,7 @@ WRITER_MODEL = "claude-fable-5-2"
 # low は12本で87秒・出力8,756（2026-12-15 見本で実測）。
 WRITER_EFFORT = os.environ.get("WRITER_EFFORT") or "low"
 WRITER_MAX_TOKENS = 16000
-WRITER_ACCOUNTS = {"bemolle_diet", "aya_kuroki_0929", "urakata_san_official"}
+WRITER_ACCOUNTS = {"bemolle_diet", "aya_kuroki_ai", "urakata_san_official"}
 DEFAULT_GEN_MODEL = "claude-sonnet-4-6"
 # 100万トークンあたりのドル（入力・キャッシュ書込・キャッシュ読込・出力）
 _PRICES = {WRITER_MODEL: (8, 10, 0.20, 40), DEFAULT_GEN_MODEL: (3, 3.75, 0.30, 15)}
@@ -829,7 +829,7 @@ def drop_reused_openings(new_posts, existing_posts, label: str = "") -> list:
 # ツリーの2部目（自分の返信）を除いた他の人からのコメントは、
 # 直近60本で個人 約12件・ベモーレ1件だった。
 # ルールには「毎バッチに1〜2本」としか書いておらず、本数の指定が弱かった。
-INTERACT_ACCOUNTS = {"aya_kuroki_0929", "bemolle_diet"}
+INTERACT_ACCOUNTS = {"aya_kuroki_ai", "bemolle_diet"}
 INTERACT_SHARE = 2          # 2本に1本を交流の回にする（2026-11-30 彩さん「会話を意識した方向を増やしてほしい」。11/27は3本に1本）
 _ASK_END = re.compile(
     r"[？?]\s*$|(ますか|ませんか|ましたか|でしたか|ですか|でしょうか)。?\s*$|"

@@ -43,12 +43,12 @@ _INSTAGRAM_CTA_BEMOLLE = [
     "\ninstagram.com/bemolle_diet にサロンの写真を載せています。",
 ]
 _INSTAGRAM_CTA_PERSONAL_GENERIC = [
-    "\ninstagram.com/aya_kuroki_0929 に日々の記録を載せています。",
-    "\ninstagram.com/aya_kuroki_0929 に詳しい話を載せています。",
-    "\ninstagram.com/aya_kuroki_0929 に続きを書いています。",
+    "\ninstagram.com/aya_kuroki_ai に日々の記録を載せています。",
+    "\ninstagram.com/aya_kuroki_ai に詳しい話を載せています。",
+    "\ninstagram.com/aya_kuroki_ai に続きを書いています。",
 ]
 _INSTAGRAM_CTA_PERSONAL_AUTOMATION = [
-    "\ninstagram.com/aya_kuroki_0929 に自動化の仕組みを載せています。",
+    "\ninstagram.com/aya_kuroki_ai に自動化の仕組みを載せています。",
 ]
 _INSTAGRAM_CTA_PERSONAL_AUTOMATION_WORDS = [
     "自動化", "自動投稿", "仕組み", "システム", "AI", "GH Actions", "スクリプト",

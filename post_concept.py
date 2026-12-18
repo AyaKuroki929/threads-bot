@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """投稿ストックが「今の発信コンセプト」で作られた物かを機械が見分けるための印。
 
-2026-11-02の事故：個人アカウント（@aya_kuroki_0929）のコンセプトを「削減」に変えて
+2026-11-02の事故：個人アカウント（@aya_kuroki_ai）のコンセプトを「削減」に変えて
 在庫を作り直したのに、作り直した先が posts_personal.json、実際に配信されるのは
-posts_saas/posts_aya_kuroki_0929.json だったため、古い名乗り（推しと結婚した…）の
+posts_saas/posts_aya_kuroki_ai.json だったため、古い名乗り（推しと結婚した…）の
 投稿が流れ続けた。名前の似たファイルが2つあると人は間違える。
 
 そこで「ルールの版」と「在庫の版」を突き合わせる。
@@ -20,7 +20,7 @@ _BASE = os.path.dirname(os.path.abspath(__file__))
 
 # サロン名 → 生成ルールのファイル（generate_posts.py の割り当てと合わせる）
 RULES_FOR_SALON = {
-    "aya_kuroki_0929": "GENERATE_RULES_personal.md",
+    "aya_kuroki_ai": "GENERATE_RULES_personal.md",
 }
 
 KEY = "_concept"
@@ -82,7 +82,7 @@ def slots_only(posts):
 # （2026-11-02 コンセプトを変えたら211本を作り直すことになった反省）。
 SIGNATURE_FOR_SALON = {
     # 2026-11-02 彩さん決定。旧「推しと結婚した美容サロンオーナー、黒木です。」からの変更
-    "aya_kuroki_0929": "サロンオーナーを早く帰らせたい黒木です。",
+    "aya_kuroki_ai": "サロンオーナーを早く帰らせたい黒木です。",
 }
 
 

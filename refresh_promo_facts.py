@@ -33,8 +33,9 @@ POOL_FILE = os.path.join(BASE, "promo_posts_personal.json")
 USED_FILE = os.path.join(BASE, "promo_used_personal.json")
 JST = timezone(timedelta(hours=9))
 
-PERSONAL_SALON = "aya_kuroki_0929"
-PERSONAL_THREADS_UID = "26716216404727638"  # /me が返す実ID（salonsテーブルの値は古いので使わない）
+PERSONAL_SALON = "aya_kuroki_ai"
+# 番号は固定で書かず、トークンの持ち主を /me で引く（2026-12-18 個人アカウントを
+# @aya_kuroki_0929 から @aya_kuroki_ai へ付け替えた。固定だと古いアカウントの数字を取りに行って落ちる）
 
 
 def _get(url: str, timeout: int = 25):
@@ -107,14 +108,17 @@ def collect() -> dict:
     rows = _sb(f"salons?salon_name=eq.{PERSONAL_SALON}&select=access_token")
     tok = rows[0]["access_token"] if rows else ""
     if tok:
+        me = _get("https://graph.threads.net/v1.0/me?" + urllib.parse.urlencode(
+            {"fields": "id,username", "access_token": tok}))
+        uid = str(me["id"])
         q = urllib.parse.urlencode({"metric": "followers_count", "access_token": tok})
-        d = _get(f"https://graph.threads.net/v1.0/{PERSONAL_THREADS_UID}/threads_insights?{q}")
+        d = _get(f"https://graph.threads.net/v1.0/{uid}/threads_insights?{q}")
         facts["threads_followers"] = d["data"][0]["total_value"]["value"]
 
         t = int(time.time())
         q = urllib.parse.urlencode({"metric": "views", "since": t - 29 * 86400,
                                     "until": t, "access_token": tok})
-        d = _get(f"https://graph.threads.net/v1.0/{PERSONAL_THREADS_UID}/threads_insights?{q}")
+        d = _get(f"https://graph.threads.net/v1.0/{uid}/threads_insights?{q}")
         vals = [v["value"] for v in d["data"][0]["values"]]
         facts["views_total"] = sum(vals)
         facts["views_avg"] = sum(vals) // len(vals)

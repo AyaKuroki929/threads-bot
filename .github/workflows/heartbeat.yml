@@ -201,9 +201,9 @@ jobs:
                 repo: context.repo.repo,
                 workflow_id: 'post_saas.yml',
                 ref: 'main',
-                inputs: { slot: slot, only_salon: 'aya_kuroki_0929', dry_run: 'false' }
+                inputs: { slot: slot, only_salon: 'aya_kuroki_ai', dry_run: 'false' }
               })
-              console.log(`[recovery personal] post_saas.yml (aya_kuroki_0929) triggered for ${slot}`)
+              console.log(`[recovery personal] post_saas.yml (aya_kuroki_ai) triggered for ${slot}`)
               core.setOutput('triggered', 'true')
             } catch (e) {
               console.log(`[recovery personal] trigger failed: ${e.message}`)

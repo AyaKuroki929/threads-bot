@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""個人アカウント（@aya_kuroki_0929）の投稿ストックを、新しいコンセプトで作り直す。
+"""個人アカウント（@aya_kuroki_ai）の投稿ストックを、新しいコンセプトで作り直す。
 
 2026-11-01にブランディングが「時間とお金の削減」へ変わった。既存の在庫は前のコンセプト
 （AI・業務効率化）で作ったものなので、新しいルールで作り直す。
@@ -12,7 +12,7 @@
   3. 新しい分が MIN_NEW 本以上あることを確かめてから、古い分（最初の N 本）を落とす
   4. 手動投稿用の posts_personal.json にも同じ中身を写す（配信用と中身が食い違わないように）
 
-⚠️ 実際に配信されるのは posts_saas/posts_aya_kuroki_0929.json。2026-06-22のSaaS統合で
+⚠️ 実際に配信されるのは posts_saas/posts_aya_kuroki_ai.json。2026-06-22のSaaS統合で
 個人アカウントも post_saas.py 経由になったため、posts_personal.json は緊急手動投稿
 （post_personal.yml / manual_post_personal.yml）専用になっている。ここを間違えると
 「作り直したのに古い投稿が流れ続ける」（2026-11-02に実際に起きた）。
@@ -33,7 +33,7 @@ _BASE = os.path.dirname(os.path.abspath(__file__))
 ACCOUNT = os.environ.get("ACCOUNT") or "saas_personal"
 _PRESETS = {
     "saas_personal": {
-        "pool": os.path.join("posts_saas", "posts_aya_kuroki_0929.json"),
+        "pool": os.path.join("posts_saas", "posts_aya_kuroki_ai.json"),
         "manual": "posts_personal.json",          # 緊急手動投稿用（同じ中身を写す）
         "rules": "GENERATE_RULES_personal.md",
     },

@@ -45,6 +45,14 @@ jobs:
       THREADS_USER_ID: '63084943935'
 
     steps:
+      # 2026-12-18 個人の自動投稿は @aya_kuroki_ai へ付け替えた（post_saas.yml）。
+      # この経路は古い @aya_kuroki_0929 に通常の投稿を出すので止めてある。
+      # 古いアカウントには案内（announce_old_account.yml）だけを出す。
+      - name: 止めてあります（古いアカウント向けの経路）
+        run: |
+          echo "::error::この経路は止めてあります。個人の投稿は post_saas.yml -f only_salon=aya_kuroki_ai を使ってください"
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
 

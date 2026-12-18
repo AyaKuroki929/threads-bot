@@ -3,7 +3,7 @@
 
 通るだけの点検は無意味なので、「壊したら落ちる」ことまで機械で確認する。
 2026-11-02の事故：作り直した在庫 posts_personal.json と、配信が読む
-posts_saas/posts_aya_kuroki_0929.json が別物で、古いコンセプトの投稿が流れ続けた。
+posts_saas/posts_aya_kuroki_ai.json が別物で、古いコンセプトの投稿が流れ続けた。
 ここが素通りになったら、その事故が黙って戻れる状態に戻っている。
 """
 import json
@@ -21,7 +21,7 @@ NEEDED = [
     "post_concept.py", "post_saas.py", "post_state.py", "botlib.py",
     "generate_posts.py", "generate_saas_posts.py", "rebuild_personal_pool.py",
     "GENERATE_RULES_personal.md",
-    "posts_saas/posts_aya_kuroki_0929.json",
+    "posts_saas/posts_aya_kuroki_ai.json",
     ".github/workflows/personal_regen.yml",
     CHECK,
 ]
@@ -54,7 +54,7 @@ def edit(root, rel, old, new):
 
 def stale_concept(root):
     """在庫の印を古いコンセプトにする＝作り直し忘れ"""
-    p = os.path.join(root, "posts_saas", "posts_aya_kuroki_0929.json")
+    p = os.path.join(root, "posts_saas", "posts_aya_kuroki_ai.json")
     d = json.load(open(p, encoding="utf-8"))
     d["_concept"] = "2026-07-04-推し"
     json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False)
@@ -62,7 +62,7 @@ def stale_concept(root):
 
 def no_concept(root):
     """印を消す＝どのルールで作ったか分からない在庫"""
-    p = os.path.join(root, "posts_saas", "posts_aya_kuroki_0929.json")
+    p = os.path.join(root, "posts_saas", "posts_aya_kuroki_ai.json")
     d = json.load(open(p, encoding="utf-8"))
     d.pop("_concept", None)
     json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False)
@@ -71,27 +71,27 @@ def no_concept(root):
 def rebuild_elsewhere(root):
     """作り直しの書き先を、配信されないファイルに戻す＝2026-11-02の事故そのもの"""
     edit(root, "rebuild_personal_pool.py",
-         '"pool": os.path.join("posts_saas", "posts_aya_kuroki_0929.json"),',
+         '"pool": os.path.join("posts_saas", "posts_aya_kuroki_ai.json"),',
          '"pool": "posts_personal.json",')
 
 
 def refill_elsewhere(root):
     """補充の書き先だけが別ファイルになる＝配信プールが枯れていく（2026-07-11に実際に起きた型）"""
     edit(root, "generate_posts.py",
-         'generate_for_saas("aya_kuroki_0929", "posts_saas/posts_aya_kuroki_0929.json"',
-         'generate_for_saas("aya_kuroki_0929", "posts_saas/posts_aya_0929_private.json"')
+         'generate_for_saas("aya_kuroki_ai", "posts_saas/posts_aya_kuroki_ai.json"',
+         'generate_for_saas("aya_kuroki_ai", "posts_saas/posts_aya_0929_private.json"')
 
 
 def workflow_forgets_commit(root):
     """作り直してもGitHubに残らない（commit対象から配信ファイルが抜ける）"""
     edit(root, ".github/workflows/personal_regen.yml",
-         "git add posts_saas/posts_aya_kuroki_0929.json posts_saas/posts_bemolle_diet.json posts_personal.json",
+         "git add posts_saas/posts_aya_kuroki_ai.json posts_saas/posts_bemolle_diet.json posts_personal.json",
          "git add posts_personal.json")
 
 
 def empty_slot(root):
     """配信ファイルの1枠が空＝その時間の投稿が出ない"""
-    p = os.path.join(root, "posts_saas", "posts_aya_kuroki_0929.json")
+    p = os.path.join(root, "posts_saas", "posts_aya_kuroki_ai.json")
     d = json.load(open(p, encoding="utf-8"))
     d["morning"] = []
     json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False)
@@ -100,7 +100,7 @@ def empty_slot(root):
 def signature_removed(root):
     """名乗りの設定を消す＝名乗り無しで投稿され続ける"""
     edit(root, "post_concept.py",
-         '"aya_kuroki_0929": "サロンオーナーを早く帰らせたい黒木です。",',
+         '"aya_kuroki_ai": "サロンオーナーを早く帰らせたい黒木です。",',
          "")
 
 
@@ -120,7 +120,7 @@ def signature_check_removed(root):
 
 def signature_baked_in(root):
     """在庫の本文に名乗りを書き込む＝配信時の付与と二重になる"""
-    p = os.path.join(root, "posts_saas", "posts_aya_kuroki_0929.json")
+    p = os.path.join(root, "posts_saas", "posts_aya_kuroki_ai.json")
     d = json.load(open(p, encoding="utf-8"))
     d["morning"][0][0] = "サロンオーナーを早く帰らせたい黒木です。\n" + d["morning"][0][0]
     json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False)
@@ -129,14 +129,14 @@ def signature_baked_in(root):
 def second_refill_path(root):
     """個人アカウントの補充経路が2本に戻る＝古いルールの在庫が混ざる"""
     edit(root, "generate_saas_posts.py",
-         '_REFILLED_ELSEWHERE = {"aya_kuroki_0929"}',
+         '_REFILLED_ELSEWHERE = {"aya_kuroki_ai"}',
          "_REFILLED_ELSEWHERE = set()")
 
 
 def custom_rules_revived(root):
     """rules_custom に個人アカウント用の別ルールが復活する"""
     os.makedirs(os.path.join(root, "rules_custom"), exist_ok=True)
-    with open(os.path.join(root, "rules_custom", "aya_kuroki_0929.md"), "w", encoding="utf-8") as f:
+    with open(os.path.join(root, "rules_custom", "aya_kuroki_ai.md"), "w", encoding="utf-8") as f:
         f.write("# 旧ルール\n「推しと結婚した美容サロンオーナー、黒木です。」\n")
 
 

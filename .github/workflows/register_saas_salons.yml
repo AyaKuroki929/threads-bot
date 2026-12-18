@@ -15,7 +15,6 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       THREADS_TOKEN_BEMOLLE: ${{ secrets.THREADS_API_TOKEN_BEMOLLE }}
-      THREADS_TOKEN_PERSONAL: ${{ secrets.THREADS_API_TOKEN_PERSONAL }}
 
     steps:
       - name: Register salons in Supabase
@@ -70,14 +69,12 @@ jobs:
                   "access_token": os.environ["THREADS_TOKEN_BEMOLLE"],
                   "is_active": True,
               },
-              {
-                  # 2026-07-11 旧名 aya_0929_private から改名。旧名のまま実行すると
-                  # 同一threads_user_idに2サロンが共存し毎スロット2本投稿される
-                  "salon_name": "aya_kuroki_0929",
-                  "threads_user_id": "63084943935",
-                  "access_token": os.environ["THREADS_TOKEN_PERSONAL"],
-                  "is_active": True,
-              },
+              # ⚠️ 個人アカウントはここで登録しない（2026-12-18）。
+              # 個人の自動投稿は @aya_kuroki_ai へ付け替えた（登録の名前 aya_kuroki_ai・
+              # 連携は https://saas.shikisai.work/api/connect から）。
+              # 古い @aya_kuroki_0929 をここで登録し直すと、古いアカウントにも毎回投稿が出る。
+              # THREADS_API_TOKEN_PERSONAL は古いアカウントの鍵で、案内の投稿
+              # （announce_old_account.yml）だけが使う。
           ]
 
           for s in salons:

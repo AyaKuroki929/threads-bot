@@ -1,0 +1,77 @@
+name: Announce new account on old personal (@aya_kuroki_0929)
+
+# 古い個人アカウント（@aya_kuroki_0929）に、新しいアカウント（@aya_kuroki_ai）の案内を
+# 2日に1回・2027-01-18 まで出す（2026-12-18 彩さん決定）。
+# 出す日・何番目かは announce_old_account.py が日付で決める。期間が終わったら自分を止める。
+# 使う鍵は古いアカウントの THREADS_API_TOKEN_PERSONAL（refresh_threads_token.yml が更新している）。
+# 1部目だけ出て続きが出なかった日（LINEで知らせが来る）の手直し：Threads で続きが無いのを見てから
+#   THREADS_ACCESS_TOKEN=… python3 announce_old_account.py --reply-to <1部目の投稿ID> --announcement <1〜3>
+# 月の実行：1日1回・1回1分ほど（公開リポジトリなので分数の課金なし）。
+
+on:
+  schedule:
+    - cron: '0 3 * * *'    # 毎日 12:00 JST（出す日でなければ何もしない）
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '見るだけ（投稿しない）'
+        type: boolean
+        default: true
+      date:
+        description: 'この日として動かす（YYYY-MM-DD・空なら今日）'
+        required: false
+        type: string
+
+concurrency:
+  group: announce-old-account
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    env:
+      TZ: Asia/Tokyo
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 案内を出す
+        id: post
+        env:
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_API_TOKEN_PERSONAL }}
+          IN_DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
+          IN_DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
+        run: |
+          ARGS=(--exit-code-when-done)
+          if [ -n "$IN_DRY" ]; then ARGS+=(--dry-run); fi
+          if [ -n "$IN_DATE" ]; then ARGS+=(--date "$IN_DATE"); fi
+          set +e
+          python3 announce_old_account.py "${ARGS[@]}"
+          ec=$?
+          echo "exit_code=$ec" >> $GITHUB_OUTPUT
+          if [ $ec -eq 4 ]; then exit 0; fi
+          exit $ec
+
+      - name: 期間が終わったら、この定時の処理を止める
+        if: steps.post.outputs.exit_code == '4' && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable announce_old_account.yml --repo ${{ github.repository }}
+
+      - name: LINE通知（案内を出せなかった時だけ）
+        if: failure() && github.event_name == 'schedule'
+        env:
+          ADMIN_NOTIFY_LINE_TOKEN: ${{ secrets.ADMIN_NOTIFY_LINE_TOKEN }}
+        run: |
+          code=$(curl -sS --max-time 20 -o /dev/null -w "%{http_code}" -X POST https://api.line.me/v2/bot/message/broadcast \
+            -H "Authorization: Bearer $ADMIN_NOTIFY_LINE_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"messages":[{"type":"text","text":"⚠️ 古い個人Threads（@aya_kuroki_0929）に、新しいアカウントの案内を出せませんでした。\n\nhttps://github.com/AyaKuroki929/threads-bot/actions/workflows/announce_old_account.yml"}]}' ) || code=000
+          echo "LINE通知 HTTP $code"

@@ -184,7 +184,7 @@ jobs:
         timeout-minutes: 4
         if: ${{ !cancelled() }}
         run: |
-          PUBLIC_KEEP="posts_bemolle_diet.json posts_aya_kuroki_0929.json posts_urakata_san_official.json posts_toko_test.json posts_て.json posts_テスト.json"
+          PUBLIC_KEEP="posts_bemolle_diet.json posts_aya_kuroki_ai.json posts_urakata_san_official.json posts_toko_test.json posts_て.json posts_テスト.json"
           moved=0; copy_failed=0
           if [ -d .saas_posts_private ]; then
             for f in posts_saas/posts_*.json; do
@@ -258,7 +258,7 @@ jobs:
           # 自社アカ（判断材料プール posts_<name>.judge.json を含む）以外が居たら止める。
           # ⚠️ core.quotePath=false を付けないと、日本語名が
           #    "posts_saas/posts_\343\201\246.json" の形で出て、許可済みでも弾かれる（Sol指摘）
-          PUBLIC_OK="^posts_saas/posts_(bemolle_diet|aya_kuroki_0929|urakata_san_official|toko_test|て|テスト)(\.judge)?\.json$"
+          PUBLIC_OK="^posts_saas/posts_(bemolle_diet|aya_kuroki_ai|urakata_san_official|toko_test|て|テスト)(\.judge)?\.json$"
           leaked=$(git -c core.quotePath=false diff --cached --name-only -- posts_saas/ \
                    | grep -Ev "$PUBLIC_OK" || true)
           if [ -n "$leaked" ]; then
