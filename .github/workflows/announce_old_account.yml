@@ -1,7 +1,7 @@
 name: Announce new account on old personal (@aya_kuroki_0929)
 
 # 古い個人アカウント（@aya_kuroki_0929）に、新しいアカウント（@aya_kuroki_ai）の案内を
-# 2日に1回・2027-01-18 まで出す（2026-12-18 彩さん決定）。
+# 2日に1回・夜21時に、2026-12-18 から 2027-01-17 まで出す（2026-12-18 彩さん決定）。
 # 出す日・何番目かは announce_old_account.py が日付で決める。期間が終わったら自分を止める。
 # 使う鍵は古いアカウントの THREADS_API_TOKEN_PERSONAL（refresh_threads_token.yml が更新している）。
 # 1部目だけ出て続きが出なかった日（LINEで知らせが来る）の手直し：Threads で続きが無いのを見てから
@@ -10,7 +10,7 @@ name: Announce new account on old personal (@aya_kuroki_0929)
 
 on:
   schedule:
-    - cron: '0 3 * * *'    # 毎日 12:00 JST（出す日でなければ何もしない）
+    - cron: '0 12 * * *'   # 毎日 21:00 JST（出す日でなければ何もしない）
   workflow_dispatch:
     inputs:
       dry_run:

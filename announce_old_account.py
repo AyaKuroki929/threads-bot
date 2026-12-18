@@ -30,8 +30,8 @@ THREADS_API = "https://graph.threads.net/v1.0"
 JST = timezone(timedelta(hours=9))
 
 OLD_USERNAME = "aya_kuroki_0929"      # 案内を出す先（ここ以外には出さない）
-START = date(2026, 12, 19)            # 最初に出す日
-END = date(2027, 1, 18)               # 最後の日（この日を含む）
+START = date(2026, 12, 18)            # 最初に出す日（夜21時に出す・2026-12-18 彩さん決定）
+END = date(2027, 1, 17)               # 最後の日（この日を含む）
 EVERY_DAYS = 2
 
 SIGNATURE = "サロンオーナーを早く帰らせたい黒木です。"
