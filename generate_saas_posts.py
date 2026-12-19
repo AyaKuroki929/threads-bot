@@ -668,6 +668,15 @@ Instagramへの案内は投稿時に自動で付ける（登録済みURLから�
     return rules
 
 
+# 彩さん自身のアカウントの口調（2026-12-19 彩さん「地の文は敬語のまま、自分へのツッコミや心の声だけ
+# タメ口にする形にして！うらかたさんも」）。個人・ベモーレは各ルールファイルに書いてある
+OWN_TSUKKOMI_ACCOUNTS = {"urakata_san_official"}
+_B2B_NO_CASUAL = "- タメ口禁止・文末は敬語で着地\n"
+OWN_TSUKKOMI_RULE = ("- 読者に向けたタメ口は禁止。**自分へのツッコミ・心の声・ひとりごとはタメ口にする**"
+                     "（どの投稿にも1か所以上・全部をタメ口にはしない・出来事は作らない。"
+                     "例：「また後回しにした。」「なんで毎回こうなるの。」）\n")
+
+
 # 補充を別の経路が担当するアカウント（ここで触るとルールが二重管理になる）
 _REFILLED_ELSEWHERE = {"aya_kuroki_ai"}
 
@@ -2158,6 +2167,9 @@ def build_rules(salon: dict, safe_name: str, file_key: str = ""):
         print(f"[saas] {file_key}: カスタムルール rules_custom/{safe_name}.md を使用")
     elif stype == "b2b":
         rules = b2b_to_rules(salon)
+        if safe_name in OWN_TSUKKOMI_ACCOUNTS:
+            # 彩さん自身のアカウントだけ。お客様の法人向けアカウントの口調は変えない
+            rules = rules.replace(_B2B_NO_CASUAL, OWN_TSUKKOMI_RULE)
     elif stype == "school":
         rules = school_to_rules(salon)
     elif stype == "napori":
