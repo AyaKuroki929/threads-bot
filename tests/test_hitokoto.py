@@ -164,6 +164,12 @@ check("枠を渡さない時の割り振りは今までどおり（朝・昼・�
 check("10本に3本", botlib.play_quota(10) == 3 and botlib.play_quota(12) == 4)
 check("交流の回の出来事は今までどおり読める", len(botlib.interact_events(rules)) >= 3)
 
+# 保存を促す締め（個人だけやめた・2026-12-19）
+check("個人の朝の依頼文＝保存を促す締めを書かない指示", "は書かない" in morning and "を入れる\n" not in morning.split("保存型投稿")[1][:120])
+check("ベモーレの依頼文＝今までどおり", "末尾に「スクショ保存しておくと便利です」を入れる" in b_noon)
+check("個人＝保存を促す締めの投稿は落ちる", botlib.save_cta_reason(ME, ["1部目", "まとめ。\nスクショ保存しておくと便利です。"]) is not None)
+check("ベモーレ＝落とさない", botlib.save_cta_reason(OTHER, ["1部目", "スクショ保存しておくと便利です。"]) is None)
+
 if fails:
     print(f"\n❌ {len(fails)}件 失敗")
     sys.exit(1)

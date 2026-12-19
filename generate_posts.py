@@ -571,6 +571,11 @@ JSON配列以外の文字は一切出力しないでください。説明文も�
         system_prompt[1]["text"] = system_prompt[1]["text"].split("=== 出力形式（厳守）===")[0] + output_format
         return system_prompt, user_prompt
 
+    from botlib import NO_SAVE_CTA_ACCOUNTS
+    save_line = ("- **保存型投稿を1〜2本必ず含める**：「〇〇の3つの間違い」「チェックリスト」など。"
+                 + ("**保存を促す締め（「スクショ保存しておくと便利です」等）は書かない**"
+                    if salon_name in NO_SAVE_CTA_ACCOUNTS
+                    else "末尾に「スクショ保存しておくと便利です」を入れる"))
     user_prompt = f"""{count}本の投稿を生成してください。
 
 必ず守ること：
@@ -578,7 +583,7 @@ JSON配列以外の文字は一切出力しないでください。説明文も�
 - W型ストーリー（失敗→成功→失敗→成功）を複数本に使う
 - 黒木さんの実体験を素材にする：素材は上記ルール内の「黒木さん自身のストーリー」「ギャップ一覧」に書かれているものだけを使う（このアカウントのテーマに無関係な素材は使わない）。時期・経緯・程度を盛らない・変えない（ルール内の⚠️厳守注記に従う）
 - 同じ素材・同じ角度の投稿を繰り返さない（{count}本全部違う切り口にする）
-- **保存型投稿を1〜2本必ず含める**：「〇〇の3つの間違い」「チェックリスト」など。末尾に「スクショ保存しておくと便利です」を入れる
+{save_line}
 - **あるある共感型を1〜2本必ず含める**：ターゲットが「私のことだ」と感じる具体的な描写
 - ハッシュタグは絶対に付けない
 - 絵文字は使わない
@@ -699,10 +704,10 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
                         checked.append(x)
                 kept = checked
             # 最終バリデーション（非SaaSと同じ防波堤。SaaSだけ素通りしていた・2026-09-21 Sol指摘）
-            from botlib import validate_post_content, uchi_reason
+            from botlib import validate_post_content, uchi_reason, save_cta_reason
             out = []
             for x in kept:
-                r = validate_post_content(x) or uchi_reason(x)
+                r = validate_post_content(x) or uchi_reason(x) or save_cta_reason(salon_name, x)
                 if r:
                     print(f"[generate/saas] {_slot}: 検証NGで除外 → {r}: {str(x)[:60]}")
                 else:

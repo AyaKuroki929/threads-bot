@@ -907,6 +907,16 @@ def assign_events(events: list, slot: str, n: int, seed=None, slots=None) -> lis
 # 鷺さん 2026-12-18「スレッズとかもみんな真面目にただノウハウを言ってるだけになっちゃってるから
 # 誰も集まんなくなっちゃってる」。彩さん：遊び・本音の回は10本に3本／ひとことは昼に1日1本。
 PLAY_ACCOUNTS = {"aya_kuroki_ai"}
+# 「スクショ保存しておくと便利です」のような保存を促す締めを書かないアカウント（2026-12-19 彩さん決定）
+NO_SAVE_CTA_ACCOUNTS = {"aya_kuroki_ai"}
+_SAVE_CTA = re.compile(r"スクショ|保存しておくと|保存して(おいて|ください|ね)|見返せるように保存")
+
+
+def save_cta_reason(salon_name, post):
+    if salon_name not in NO_SAVE_CTA_ACCOUNTS:
+        return None
+    text = "\n".join(post) if isinstance(post, (list, tuple)) else str(post or "")
+    return "保存を促す締めが入っている" if _SAVE_CTA.search(text) else None
 PLAY_SHARE = 0.3
 _PLAY_HEAD = "### 遊び・本音の素材"
 
