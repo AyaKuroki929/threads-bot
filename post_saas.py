@@ -2327,7 +2327,10 @@ def _run_slot(row, action, salon, user_id, token, slot, account_label, quiet=Fal
         # （2026-11-02 彩さん決定「サロンオーナーを早く帰らせたい黒木です。」）
         # 呼びかけ（1行目）と本題のあいだを1行空ける。名乗りが入るアカウントは
         # add_signature が呼びかけ・名乗り・本題のあいだを空ける（2026-11-10 彩さん）
-        texts = post_concept.ensure_opening_gap(texts)
+        # 昼の「ひとこと」（1部だけの短いひとりごと）は、1行空け・名乗り・案内を付けずそのまま出す
+        _hitokoto = (not promo) and post_concept.is_hitokoto(salon_name, texts)
+        if not _hitokoto:
+            texts = post_concept.ensure_opening_gap(texts)
         texts = post_concept.add_signature(salon_name, texts)
         if not post_concept.has_signature(salon_name, texts):
             # 名乗りの付与が壊れたまま投稿し続けないよう、ここで止めて知らせる
@@ -2335,7 +2338,7 @@ def _run_slot(row, action, salon, user_id, token, slot, account_label, quiet=Fal
                              f"（post_concept.add_signature を確認してください）")
         # 宣伝文はCTA（LINE誘導）を本文に含んだ完成品。IG CTAもトピックも付けない
         image_url = promo["image_url"] if promo else ""
-        if not promo:
+        if not promo and not _hitokoto:
             # 公式LINEの診断の案内（ベモーレ・個人・たまに）。添えた回はInstagramの案内を重ねない
             texts, _line_cta_added = _maybe_add_line_cta(salon_name, texts)
             if not _line_cta_added:

@@ -862,9 +862,13 @@ def interact_events(rules: str) -> list:
 
     行頭が「- **見出し**」の項目だけを1つの出来事とする（字下げした注意書きは一緒に付ける）。
     「交流の回には使わない」と書いた項目は外す（食べ方・仕組みの良さなど、説明になる素材）。"""
-    if not rules or _EVENT_HEAD not in rules:
+    return _events_under(rules, _EVENT_HEAD)
+
+
+def _events_under(rules: str, head: str) -> list:
+    if not rules or head not in rules:
         return []
-    body = rules.split(_EVENT_HEAD, 1)[1]
+    body = rules.split(head, 1)[1]
     body = re.split(r"\n#{2,3} ", body, 1)[0]
     events, cur = [], None
     for line in body.splitlines()[1:]:
@@ -898,7 +902,119 @@ def assign_events(events: list, slot: str, n: int, seed=None) -> list:
     return order[_SLOT_ORDER.index(slot)::len(_SLOT_ORDER)][:max(0, n)]
 
 
-def interact_prompt(count: int, rules: str = "", slot: str = "", seed=None) -> str:
+# ── 遊び・本音の回／昼の「ひとこと」（2026-12-19 彩さん決定）─────────────────
+# 鷺さん 2026-12-18「スレッズとかもみんな真面目にただノウハウを言ってるだけになっちゃってるから
+# 誰も集まんなくなっちゃってる」。彩さん：遊び・本音の回は10本に3本／ひとことは昼に1日1本。
+PLAY_ACCOUNTS = {"aya_kuroki_ai"}
+PLAY_SHARE = 0.3
+_PLAY_HEAD = "### 遊び・本音の素材"
+
+
+def play_quota(count: int) -> int:
+    return max(1, round(count * PLAY_SHARE))
+
+
+def play_events(rules: str) -> list:
+    """ルールの「遊び・本音の素材」の節の出来事（行頭が「- **」の項目）。"""
+    return _events_under(rules, _PLAY_HEAD)
+
+
+def _play_block(rules: str, slot: str, n: int, m: int, seed=None) -> str:
+    if m <= 0:
+        return ""
+    picked = assign_events(play_events(rules), slot, m, seed)
+    if not picked:
+        return ""
+    lines = "\n".join(f"【遊び{i}】{e}" for i, e in enumerate(picked, 1))
+    return f"""
+
+=== 遊び・本音の回（必ず守る・2026-12-19）===
+交流の回{n}本のうち **{len(picked)}本は「遊び・本音の回」** にする。サロンの仕事の話ではなく、下の話だけで1本にする。
+{lines}
+
+- 上の話1つにつき1本だけ作る。**書いてあるとおりに書く。出来事・数字・時期・人の言葉を足さない**
+- 仕事のコツ・削減の話・教訓につなげない。AIの話につなぐなら「AIで効率化しているのに、本人はこれ」という落差の1文だけ
+- **自分へのツッコミか心の声をタメ口で1か所以上入れる**（「なんで。」「全く進歩してない。」）。読者への文は敬語のまま
+- 熱のある言葉（めちゃくちゃ・本当に・日常茶飯事）は残す。整った説明の文に均さない
+- 終わりは、本音のひとことか、一言で答えられる軽い問い（「同じような方、いますか。」）"""
+
+
+HITOKOTO_SLOT = {"aya_kuroki_ai": "noon"}
+HITOKOTO_MIN, HITOKOTO_MAX, HITOKOTO_LINES = 20, 90, 5
+_HITOKOTO_NG = re.compile(r"黒木です|https?://|スクショ|保存して|プロフィール|フォロー|コメント")
+_HITOKOTO_CALL = re.compile(r"(方|さん|オーナー)[！!]\s*$|聞いてほしい|聞いてください")
+
+
+def is_hitokoto_slot(salon_name, slot) -> bool:
+    return HITOKOTO_SLOT.get(str(salon_name or "")) == slot
+
+
+def hitokoto_reason(p):
+    """昼の「ひとこと」として保存してよいか。問題があれば理由、よければ None。
+
+    1部だけ・短い・呼びかけも名乗りも案内も無い、自分の場面のひとりごと。"""
+    if isinstance(p, (list, tuple)):
+        if len(p) != 1:
+            return "ひとことは1部だけ"
+        p = p[0]
+    if not isinstance(p, str) or not p.strip():
+        return "文字列でない"
+    s = p.strip()
+    if not (HITOKOTO_MIN <= len(s) <= HITOKOTO_MAX):
+        return f"長さが{len(s)}字（{HITOKOTO_MIN}〜{HITOKOTO_MAX}字）"
+    lines = [l for l in s.splitlines() if l.strip()]
+    if len(lines) > HITOKOTO_LINES:
+        return f"{len(lines)}行ある（{HITOKOTO_LINES}行まで）"
+    if _HITOKOTO_NG.search(s):
+        return "名乗り・案内・リンクが入っている"
+    if _HITOKOTO_CALL.search(lines[0]):
+        return "1行目が呼びかけになっている"
+    return None
+
+
+def is_hitokoto_post(salon_name, texts) -> bool:
+    """配信の直前に見る。ひとことの枠があるアカウントの、1部だけの短い投稿か。"""
+    if str(salon_name or "") not in HITOKOTO_SLOT:
+        return False
+    if isinstance(texts, str):
+        texts = [texts]
+    return bool(texts) and len(texts) == 1 and hitokoto_reason(texts[0]) is None
+
+
+def hitokoto_prompt(count: int, said: list) -> tuple:
+    """昼の「ひとこと」を作る時の (出力形式, 依頼文)。本番と試し生成で同じ文を使う。"""
+    output_format = f"""=== 出力形式（厳守）===
+必ずJSON配列だけを返してください。各要素は **1本の投稿の文字列**（ツリーにしない・配列にしない）です。
+["1本目の本文", "2本目の本文"]
+※1本は{HITOKOTO_MIN + 5}〜{HITOKOTO_MAX - 10}字・2〜4行。改行は\\nで表現。
+JSON配列以外の文字は一切出力しないでください。説明文も不要です。"""
+    said_block = "\n".join(f"- {str(x)[:60]}" for x in said[-60:]) or "（まだありません）"
+    user_prompt = f"""昼の「ひとこと」を{count}本作ってください。
+
+「ひとこと」は、ノウハウも呼びかけも無い、黒木さん本人のひとりごとです（2026-12-19 彩さん決定）。
+読んだ人が「この人、こんな人なんだ」と笑える1本にします。
+
+必ず守ること：
+- **呼びかけ・名乗り・読者への質問・コツ・教訓・案内を書かない**。自分の場面と、それへのツッコミだけ
+- 素材は、ルールの「遊び・本音の素材」「本人が話した場面」「AIのギャップ」「黒木さん自身のストーリー」に書いてある事実だけ。
+  **出来事を作らない。数字・時期・場所・ほかの人の言葉を足さない**
+- 実況かひとりごとの形で、タメ口で書く（「ゴミ、持ってない。」「なんで。」）。最後の1行だけ敬語で落としてもよい
+- 「AIで効率化しているのに、本人はこれ」という落差につなぐのは、{count}本のうち半分まで
+- 同じ出来事は{count}本の中で2本まで。2本目は切り口を変える
+- 「うち」を使わない（「私」）。移動は自転車。関西弁にしない。絵文字・ハッシュタグなし
+- 熱のある言葉（めちゃくちゃ・本当に・日常茶飯事）を残す
+
+形の見本（この文そのものは使わない）：
+ゴミ捨て場まで来た。
+ゴミ、持ってない。
+AIで何でも効率化してる人間が、これです。
+
+すでに出した・在庫にある「ひとこと」（同じ出来事を同じ切り口で書かない）：
+{said_block}"""
+    return output_format, user_prompt
+
+
+def interact_prompt(count: int, rules: str = "", slot: str = "", seed=None, salon_name: str = "") -> str:
     """生成の指示文に足す、交流の回の本数指定。本番と試し生成で同じ文を使う。
 
     ⚠️ 最初は「締めを問いかけにする」と書いたが、実績と合わなかった（2026-11-27 実測）。
@@ -906,6 +1022,7 @@ def interact_prompt(count: int, rules: str = "", slot: str = "", seed=None) -> s
     どれも問いなしで、自分の場面・失敗・生活を開いた投稿だった。
     なので核は「教えない＋自分を開く」。問いは終わり方の1つにすぎない。"""
     n = interact_quota(count)
+    m = min(n, play_quota(count)) if salon_name in PLAY_ACCOUNTS and play_events(rules) else 0
     return f"""
 === 交流の回（必ず守る・2026-11-27）===
 {count}本のうち **{n}本は「交流の回」** にする。ルール内の「交流の回」の節に従う。
@@ -923,7 +1040,8 @@ def interact_prompt(count: int, rules: str = "", slot: str = "", seed=None) -> s
   （例：素材が「発注を忘れて欠品した」なら、「施術中に気づいた」「お客様に『今日買おうと
     思ってたのに』と言われた」は事実が増えるので足さない）
 - 素材に合う出来事がもう無いときは、作らずに (b) の「一言で答えられる問い」の回にする
-残りの{count - n}本も、教えて終わりにしない（説明しきらず、本音のひとことで終える）。""" + _assigned_block(rules, slot, n, seed)
+残りの{count - n}本も、教えて終わりにしない（説明しきらず、本音のひとことで終える）。""" + (
+        _assigned_block(rules, slot, n - m, seed) + _play_block(rules, slot, n, m, seed))
 
 
 def _assigned_block(rules: str, slot: str, n: int, seed=None) -> str:

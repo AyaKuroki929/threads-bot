@@ -564,6 +564,13 @@ JSON配列以外の文字は一切出力しないでください。説明文も�
 {output_format}"""},
     ]
 
+    from botlib import is_hitokoto_slot, hitokoto_prompt
+    if is_hitokoto_slot(salon_name, slot):
+        output_format, user_prompt = hitokoto_prompt(
+            count, [p if isinstance(p, str) else (p[0] if p else "") for p in slot_posts])
+        system_prompt[1]["text"] = system_prompt[1]["text"].split("=== 出力形式（厳守）===")[0] + output_format
+        return system_prompt, user_prompt
+
     user_prompt = f"""{count}本の投稿を生成してください。
 
 必ず守ること：
@@ -583,7 +590,7 @@ JSON配列以外の文字は一切出力しないでください。説明文も�
     # 交流の回の本数指定（本番と試し生成で同じ文＝botlib に1か所）
     from botlib import INTERACT_ACCOUNTS, interact_prompt
     if salon_name in INTERACT_ACCOUNTS:
-        user_prompt += interact_prompt(count, rules, slot)
+        user_prompt += interact_prompt(count, rules, slot, salon_name=salon_name)
     return system_prompt, user_prompt
 
 
@@ -643,10 +650,18 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
 
         def _keep(arr, _slot=slot):
             # ⚠️ 配列を1本につなげると短い1部目が200字超に戻る（2026-09-13 Sol指摘）。形が違う物を落とす
-            kept = [x for x in arr if _valid_tree(x)]
-            if len(kept) < len(arr):
-                print(f"[generate] {_slot}: 形か長さが基準外 {len(arr) - len(kept)}本を除外"
-                      f"（ちょうど2部・1部目{FIRST_PART_MIN}〜{FIRST_PART_MAX}字）")
+            from botlib import is_hitokoto_slot, hitokoto_reason
+            if is_hitokoto_slot(salon_name, _slot):
+                # 昼の「ひとこと」は1部だけの文字列で在庫に入れる（2026-12-19 彩さん決定）
+                arr = [x[0] if isinstance(x, list) and len(x) == 1 else x for x in arr]
+                kept = [x for x in arr if isinstance(x, str) and not hitokoto_reason(x)]
+                if len(kept) < len(arr):
+                    print(f"[generate] {_slot}: ひとことの形でない {len(arr) - len(kept)}本を除外")
+            else:
+                kept = [x for x in arr if _valid_tree(x)]
+                if len(kept) < len(arr):
+                    print(f"[generate] {_slot}: 形か長さが基準外 {len(arr) - len(kept)}本を除外"
+                          f"（ちょうど2部・1部目{FIRST_PART_MIN}〜{FIRST_PART_MAX}字）")
             if facts:
                 from botlib import judge_fact_violations
                 checked = []

@@ -83,15 +83,22 @@ def preview_by_rules_file(rules_file, label, client):
             continue
         system_prompt, user_prompt = _gp.build_saas_prompts(
             label, rules, slot, _pool.get(slot) or [], COUNT)
+        from botlib import is_hitokoto_slot, hitokoto_reason
+        _hito = is_hitokoto_slot(label, slot)
+        # 昼の「ひとこと」は1部だけの文字列。本番（generate_for_saas）と同じ検査で残す
+        _keep = ((lambda arr: [x for x in (y[0] if isinstance(y, list) and len(y) == 1 else y for y in arr)
+                               if isinstance(x, str) and not hitokoto_reason(x)])
+                 if _hito else _keep_valid_shape)
         posts, err = _ask_model(client, system_prompt, user_prompt,
-                                f"preview {label} {slot}", keep_fn=_keep_valid_shape, model=MODEL, effort=EFFORT)
+                                f"preview {label} {slot}", keep_fn=_keep, model=MODEL, effort=EFFORT)
         print(f"\n========== {slot} ==========")
         if not posts:
             print(f"（生成できませんでした: {err}）")
             continue
         for i, p in enumerate(posts, 1):
             parts = p if isinstance(p, list) else [p]
-            parts = post_concept.ensure_opening_gap(parts)
+            if not post_concept.is_hitokoto(label, parts):
+                parts = post_concept.ensure_opening_gap(parts)
             parts = post_concept.add_signature(label, parts)
             print(f"\n--- {i}本目 ---")
             for j, part in enumerate(parts, 1):
