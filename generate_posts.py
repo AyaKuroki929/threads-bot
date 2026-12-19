@@ -567,7 +567,7 @@ JSON配列以外の文字は一切出力しないでください。説明文も�
     from botlib import is_hitokoto_slot, hitokoto_prompt
     if is_hitokoto_slot(salon_name, slot):
         output_format, user_prompt = hitokoto_prompt(
-            count, [p if isinstance(p, str) else (p[0] if p else "") for p in slot_posts])
+            count, [p for p in slot_posts if isinstance(p, str)])
         system_prompt[1]["text"] = system_prompt[1]["text"].split("=== 出力形式（厳守）===")[0] + output_format
         return system_prompt, user_prompt
 
@@ -628,16 +628,24 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
     for slot in ["morning", "noon", "evening"]:
         if slot not in posts:
             continue
-        remaining = len([p for p in posts[slot] if _key(p) not in used_texts])
+        from botlib import is_hitokoto_slot, keep_hitokoto, HITOKOTO_REFILL_ON
+        _hito = is_hitokoto_slot(salon_name, slot)
+        if _hito and not HITOKOTO_REFILL_ON:
+            print(f"[generate/saas] {salon_name} {slot}: ひとことの補充は止めてあります（botlib.HITOKOTO_REFILL_ON）")
+            continue
+        # 昼の「ひとこと」の枠は、文字列1つで入っている物（＝ひとこと）だけを数える。
+        # 同じ枠に残してある今までの投稿（ツリー）は、ひとことが切れた時の控え
+        countable = [p for p in posts[slot] if isinstance(p, str)] if _hito else posts[slot]
+        remaining = len([p for p in countable if _key(p) not in used_texts])
         # ⚠️ 数え切れていないときに「足りている」と判断しない。実際は0本でも
         # 「残12本→補充不要」になり、投稿側が過去投稿の再利用に入る
         if used_complete and remaining > THRESHOLD:
             print(f"[generate/saas] {salon_name} {slot}: 残{remaining}本 → 生成不要")
             continue
         if not used_complete:
-            if len(posts[slot]) > THRESHOLD * 3:
+            if len(countable) > THRESHOLD * 3:
                 print(f"[generate/saas] {salon_name} {slot}: 使用済みを数え切れず、"
-                      f"在庫は{len(posts[slot])}本あるので補充を見送ります（在庫十分とは区別・要確認）")
+                      f"在庫は{len(countable)}本あるので補充を見送ります（在庫十分とは区別・要確認）")
                 degraded.append(slot)
                 continue
             print(f"[generate/saas] {salon_name} {slot}: 使用済みを数え切れないため安全側に倒して補充します")
@@ -650,13 +658,9 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
 
         def _keep(arr, _slot=slot):
             # ⚠️ 配列を1本につなげると短い1部目が200字超に戻る（2026-09-13 Sol指摘）。形が違う物を落とす
-            from botlib import is_hitokoto_slot, hitokoto_reason
             if is_hitokoto_slot(salon_name, _slot):
                 # 昼の「ひとこと」は1部だけの文字列で在庫に入れる（2026-12-19 彩さん決定）
-                arr = [x[0] if isinstance(x, list) and len(x) == 1 else x for x in arr]
-                kept = [x for x in arr if isinstance(x, str) and not hitokoto_reason(x)]
-                if len(kept) < len(arr):
-                    print(f"[generate] {_slot}: ひとことの形でない {len(arr) - len(kept)}本を除外")
+                kept = keep_hitokoto(arr, f"{salon_name} {_slot}")
             else:
                 kept = [x for x in arr if _valid_tree(x)]
                 if len(kept) < len(arr):
@@ -698,6 +702,10 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
             continue
         from botlib import drop_reused_openings
         new_posts = drop_reused_openings(new_posts, posts[slot], f"{salon_name} {slot}")
+        if _hito and not new_posts:
+            # 在庫と同じ出だししか作れなかった＝1本も足せていない。足せたことにしない（2026-12-19 Sol指摘）
+            print(f"[generate/saas] {salon_name} {slot}: 作れたひとことが全部在庫と重なり、1本も足せず")
+            continue
         posts[slot].extend(new_posts)
         print(f"[generate/saas] {salon_name} {slot}: {len(new_posts)}本追加（合計{len(posts[slot])}本）")
         generated_any = True

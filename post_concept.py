@@ -86,10 +86,13 @@ SIGNATURE_FOR_SALON = {
 }
 
 
-def is_hitokoto(salon_name, texts):
-    """昼の「ひとこと」（1部だけの短いひとりごと）か。名乗り・1行空け・案内を付けない投稿。"""
+def is_hitokoto(salon_name, slot, texts):
+    """昼の「ひとこと」（個人の昼の枠の、1部だけの短いひとりごと）か。
+
+    ひとことには名乗り・1行空け・案内を付けない（2026-12-19 彩さん決定）。
+    add_signature / has_signature は変えていない＝免除するかは呼ぶ側が枠と在庫を見て決める。"""
     from botlib import is_hitokoto_post
-    return is_hitokoto_post(salon_name, texts)
+    return is_hitokoto_post(salon_name, slot, texts)
 
 
 def signature_for(salon_name):
@@ -108,9 +111,6 @@ def add_signature(salon_name, texts):
     """
     sig = signature_for(salon_name)
     if not sig or not texts:
-        return texts
-    if is_hitokoto(salon_name, texts):
-        # 昼の「ひとこと」は呼びかけも名乗りも入れない（2026-12-19 彩さん決定）
         return texts
     first = str(texts[0] or "")
     # すでに名乗りがある本文に二度付けない。表記が少し違っても拾えるよう
@@ -150,8 +150,6 @@ def has_signature(salon_name, texts):
     """投稿直前の確認。名乗りが要るアカウントで、1部目に名乗りがあるか。"""
     sig = signature_for(salon_name)
     if not sig:
-        return True
-    if is_hitokoto(salon_name, texts):
         return True
     # 呼びかけ1行のあとに名乗りが入るので、頭から80字では届かないことがある
     first = str((texts or [""])[0] or "")

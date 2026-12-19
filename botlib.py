@@ -885,7 +885,7 @@ def _events_under(rules: str, head: str) -> list:
 _SLOT_ORDER = ("morning", "noon", "evening")
 
 
-def assign_events(events: list, slot: str, n: int, seed=None) -> list:
+def assign_events(events: list, slot: str, n: int, seed=None, slots=None) -> list:
     """朝・昼・夜で出来事が重ならないように割り振る。
 
     朝・昼・夜は別々に作るので、お互いに何を書いたか分からない。任せると同じ出来事が
@@ -893,13 +893,14 @@ def assign_events(events: list, slot: str, n: int, seed=None) -> list:
     同じ日は同じ並びになるよう日付で混ぜ、枠ごとに別の出来事を渡す。"""
     import random
     from datetime import datetime, timedelta, timezone
-    if not events or slot not in _SLOT_ORDER:
+    slots = tuple(slots or _SLOT_ORDER)      # 割り振る先の枠（ひとことの枠を外す時に渡す）
+    if not events or slot not in slots:
         return []
     if seed is None:
         seed = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d")
     order = list(events)
     random.Random(str(seed)).shuffle(order)
-    return order[_SLOT_ORDER.index(slot)::len(_SLOT_ORDER)][:max(0, n)]
+    return order[slots.index(slot)::len(slots)][:max(0, n)]
 
 
 # ── 遊び・本音の回／昼の「ひとこと」（2026-12-19 彩さん決定）─────────────────
@@ -919,12 +920,18 @@ def play_events(rules: str) -> list:
     return _events_under(rules, _PLAY_HEAD)
 
 
-def _play_block(rules: str, slot: str, n: int, m: int, seed=None) -> str:
+def _play_block(rules: str, slot: str, n: int, m: int, seed=None, salon_name: str = "") -> str:
     if m <= 0:
         return ""
-    picked = assign_events(play_events(rules), slot, m, seed)
+    # ひとことの枠（昼）は遊びの話を別に使うので、割り振る先から外す
+    slots = tuple(s for s in _SLOT_ORDER if s != HITOKOTO_SLOT.get(salon_name))
+    picked = assign_events(play_events(rules), slot, m, seed, slots=slots)
     if not picked:
         return ""
+    if len(picked) < m:
+        # 黙って本数を減らさない（2026-12-19 Sol指摘）。素材を足せば埋まる
+        print(f"[generate] {salon_name} {slot}: 遊び・本音の素材が足りず {m}本の指定に対して"
+              f"{len(picked)}本（素材を足すと埋まります）")
     lines = "\n".join(f"【遊び{i}】{e}" for i, e in enumerate(picked, 1))
     return f"""
 
@@ -940,6 +947,9 @@ def _play_block(rules: str, slot: str, n: int, m: int, seed=None) -> str:
 
 
 HITOKOTO_SLOT = {"aya_kuroki_ai": "noon"}
+# ひとことを在庫へ足すか。False の間は定時の補充がひとことを作らない＝昼は今までの投稿が出る。
+# 試し生成（preview_gen）はこの値に関係なく作れる。数と中身を確かめてから True にする
+HITOKOTO_REFILL_ON = False
 HITOKOTO_MIN, HITOKOTO_MAX, HITOKOTO_LINES = 20, 90, 5
 _HITOKOTO_NG = re.compile(r"黒木です|https?://|スクショ|保存して|プロフィール|フォロー|コメント")
 _HITOKOTO_CALL = re.compile(r"(方|さん|オーナー)[！!]\s*$|聞いてほしい|聞いてください")
@@ -972,13 +982,30 @@ def hitokoto_reason(p):
     return None
 
 
-def is_hitokoto_post(salon_name, texts) -> bool:
-    """配信の直前に見る。ひとことの枠があるアカウントの、1部だけの短い投稿か。"""
-    if str(salon_name or "") not in HITOKOTO_SLOT:
+def is_hitokoto_post(salon_name, slot, texts) -> bool:
+    """配信の直前に見る。ひとことの枠（個人の昼）の、1部だけの短い投稿か。
+
+    ⚠️ 枠も見る。形だけで決めると、朝・夜で2部目が欠けたツリーまで名乗りなしで出る（2026-12-19 Sol指摘）。
+    在庫に文字列で入っている物かどうかは、呼ぶ側（post_saas）が在庫と突き合わせて確かめる。"""
+    if not is_hitokoto_slot(salon_name, slot):
         return False
     if isinstance(texts, str):
         texts = [texts]
     return bool(texts) and len(texts) == 1 and hitokoto_reason(texts[0]) is None
+
+
+def keep_hitokoto(arr, label: str = "") -> list:
+    """作ったひとことのうち、在庫に入れてよい物だけを返す。本番と試し生成で同じ検査を使う。"""
+    out = []
+    for x in arr if isinstance(arr, list) else []:
+        if isinstance(x, list) and len(x) == 1:
+            x = x[0]
+        why = hitokoto_reason(x) or validate_post_content(x) or uchi_reason(x)
+        if why:
+            print(f"[generate] {label}: ひとことの検査で除外 → {why}: {str(x)[:50]}")
+        else:
+            out.append(x)
+    return out
 
 
 def hitokoto_prompt(count: int, said: list) -> tuple:
@@ -998,6 +1025,10 @@ JSON配列以外の文字は一切出力しないでください。説明文も�
 - **呼びかけ・名乗り・読者への質問・コツ・教訓・案内を書かない**。自分の場面と、それへのツッコミだけ
 - 素材は、ルールの「遊び・本音の素材」「本人が話した場面」「AIのギャップ」「黒木さん自身のストーリー」に書いてある事実だけ。
   **出来事を作らない。数字・時期・場所・ほかの人の言葉を足さない**
+- ⚠️ **素材に無い「その後」「結末」「続きの行動」を足さない**。足してよいのは、その瞬間の心の声だけ
+  - ❌「それからキッチンを封印しました」「家に戻ったら、ドアのところにぶら下がっていました」
+    「丸一日そのまま過ごしました」「もう取りに行く気力がない」（どれも素材に無い作り話）
+  - ⭕「なんで。」「またやった。」「全く進歩してない。」（その瞬間のツッコミ）
 - 実況かひとりごとの形で、タメ口で書く（「ゴミ、持ってない。」「なんで。」）。最後の1行だけ敬語で落としてもよい
 - 「AIで効率化しているのに、本人はこれ」という落差につなぐのは、{count}本のうち半分まで
 - 同じ出来事は{count}本の中で2本まで。2本目は切り口を変える
@@ -1041,7 +1072,7 @@ def interact_prompt(count: int, rules: str = "", slot: str = "", seed=None, salo
     思ってたのに』と言われた」は事実が増えるので足さない）
 - 素材に合う出来事がもう無いときは、作らずに (b) の「一言で答えられる問い」の回にする
 残りの{count - n}本も、教えて終わりにしない（説明しきらず、本音のひとことで終える）。""" + (
-        _assigned_block(rules, slot, n - m, seed) + _play_block(rules, slot, n, m, seed))
+        _assigned_block(rules, slot, n - m, seed) + _play_block(rules, slot, n, m, seed, salon_name))
 
 
 def _assigned_block(rules: str, slot: str, n: int, seed=None) -> str:

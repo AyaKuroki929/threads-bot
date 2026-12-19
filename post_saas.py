@@ -419,6 +419,15 @@ def _client_ng_reason(salon_name, post):
     return None
 
 
+def _in_pool_as_single(salon_name, slot, text):
+    """在庫のその枠に、この本文が「文字列1つ」（＝ひとこと）で入っているか。読めなければ False。"""
+    try:
+        with open(os.path.join(POSTS_DIR, f"posts_{_safe_name(salon_name)}.json"), encoding="utf-8") as f:
+            return any(isinstance(p, str) and p == text for p in (json.load(f).get(slot) or []))
+    except (OSError, ValueError):
+        return False
+
+
 def pick_post(salon_name, slot, used_texts, allow_judge=True):
     posts_file = os.path.join(POSTS_DIR, f"posts_{_safe_name(salon_name)}.json")
     if not os.path.exists(posts_file):
@@ -442,11 +451,17 @@ def pick_post(salon_name, slot, used_texts, allow_judge=True):
         raise ValueError(stale)
 
     candidates = data.get(slot, [])
+    _borrowed = False
     if not candidates:
         # フォールバック：このスロットが空でも、他スロットの投稿を借りて投稿を止めない
         for alt in ("morning", "noon", "evening"):
-            if data.get(alt):
-                candidates = data[alt]
+            _alt = data.get(alt) or []
+            if botlib.is_hitokoto_slot(salon_name, alt):
+                # ひとこと（文字列1つ）は昼だけの物。ほかの枠には貸さない
+                _alt = [p for p in _alt if not isinstance(p, str)]
+            if _alt:
+                candidates = _alt
+                _borrowed = True
                 print(f"[fallback] {salon_name}: {slot}が空 → {alt}スロットから投稿")
                 break
     if not candidates:
@@ -488,6 +503,14 @@ def pick_post(salon_name, slot, used_texts, allow_judge=True):
         print(f"[pool] {salon_name} {slot}: 未使用プール枯渇 → 今回のみ過去投稿を再利用")
         _REUSED.append(f"{salon_name}（{slot}）" + ("" if dispatched else "・自動補充の起動も失敗"))
         unused = candidates
+    elif botlib.is_hitokoto_slot(salon_name, slot) and not _borrowed:
+        # 昼の「ひとこと」：未使用のひとことがあればそれを出す。無ければ今までの投稿（ツリー）を出す
+        # ＝ひとことの補充が止まっても、昼の投稿は止まらず、使った投稿の出し直しにもならない
+        _hito = [p for p in unused if isinstance(p, str) and not botlib.hitokoto_reason(p)]
+        if _hito:
+            unused = _hito
+        else:
+            print(f"[pool] {salon_name} {slot}: 未使用のひとことが無い → 今までの投稿から出します")
 
     chosen = random.choice(unused)
     return chosen if isinstance(chosen, list) else [chosen]
@@ -2327,15 +2350,18 @@ def _run_slot(row, action, salon, user_id, token, slot, account_label, quiet=Fal
         # （2026-11-02 彩さん決定「サロンオーナーを早く帰らせたい黒木です。」）
         # 呼びかけ（1行目）と本題のあいだを1行空ける。名乗りが入るアカウントは
         # add_signature が呼びかけ・名乗り・本題のあいだを空ける（2026-11-10 彩さん）
-        # 昼の「ひとこと」（1部だけの短いひとりごと）は、1行空け・名乗り・案内を付けずそのまま出す
-        _hitokoto = (not promo) and post_concept.is_hitokoto(salon_name, texts)
+        # 昼の「ひとこと」（個人の昼・在庫に文字列1つで入っている短いひとりごと）は、
+        # 1行空け・名乗り・案内を付けずそのまま出す（2026-12-19 彩さん決定）。
+        # 枠と形に加えて、在庫に文字列で入っている物かも見る＝2部目が欠けたツリーを免除しない
+        _hitokoto = ((not promo) and post_concept.is_hitokoto(salon_name, slot, texts)
+                     and _in_pool_as_single(salon_name, slot, texts[0]))
         if not _hitokoto:
             texts = post_concept.ensure_opening_gap(texts)
-        texts = post_concept.add_signature(salon_name, texts)
-        if not post_concept.has_signature(salon_name, texts):
-            # 名乗りの付与が壊れたまま投稿し続けないよう、ここで止めて知らせる
-            raise ValueError(f"{salon_name}: 1部目に名乗りが入りませんでした"
-                             f"（post_concept.add_signature を確認してください）")
+            texts = post_concept.add_signature(salon_name, texts)
+            if not post_concept.has_signature(salon_name, texts):
+                # 名乗りの付与が壊れたまま投稿し続けないよう、ここで止めて知らせる
+                raise ValueError(f"{salon_name}: 1部目に名乗りが入りませんでした"
+                                 f"（post_concept.add_signature を確認してください）")
         # 宣伝文はCTA（LINE誘導）を本文に含んだ完成品。IG CTAもトピックも付けない
         image_url = promo["image_url"] if promo else ""
         if not promo and not _hitokoto:
