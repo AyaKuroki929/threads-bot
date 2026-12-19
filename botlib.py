@@ -926,12 +926,12 @@ def _play_block(rules: str, slot: str, n: int, m: int, seed=None, salon_name: st
     # ひとことの枠（昼）は遊びの話を別に使うので、割り振る先から外す
     slots = tuple(s for s in _SLOT_ORDER if s != HITOKOTO_SLOT.get(salon_name))
     picked = assign_events(play_events(rules), slot, m, seed, slots=slots)
-    if not picked:
-        return ""
     if len(picked) < m:
         # 黙って本数を減らさない（2026-12-19 Sol指摘）。素材を足せば埋まる
         print(f"[generate] {salon_name} {slot}: 遊び・本音の素材が足りず {m}本の指定に対して"
               f"{len(picked)}本（素材を足すと埋まります）")
+    if not picked:
+        return ""
     lines = "\n".join(f"【遊び{i}】{e}" for i, e in enumerate(picked, 1))
     return f"""
 
@@ -986,7 +986,7 @@ def is_hitokoto_post(salon_name, slot, texts) -> bool:
     """配信の直前に見る。ひとことの枠（個人の昼）の、1部だけの短い投稿か。
 
     ⚠️ 枠も見る。形だけで決めると、朝・夜で2部目が欠けたツリーまで名乗りなしで出る（2026-12-19 Sol指摘）。
-    在庫に文字列で入っている物かどうかは、呼ぶ側（post_saas）が在庫と突き合わせて確かめる。"""
+    在庫に文字列で入っていた物かどうかは、選んだ所（post_saas.pick_post）が覚えていて、呼ぶ側が確かめる。"""
     if not is_hitokoto_slot(salon_name, slot):
         return False
     if isinstance(texts, str):

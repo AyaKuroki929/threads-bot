@@ -419,16 +419,18 @@ def _client_ng_reason(salon_name, post):
     return None
 
 
-def _in_pool_as_single(salon_name, slot, text):
-    """在庫のその枠に、この本文が「文字列1つ」（＝ひとこと）で入っているか。読めなければ False。"""
-    try:
-        with open(os.path.join(POSTS_DIR, f"posts_{_safe_name(salon_name)}.json"), encoding="utf-8") as f:
-            return any(isinstance(p, str) and p == text for p in (json.load(f).get(slot) or []))
-    except (OSError, ValueError):
-        return False
+# pick_post が「ひとこと」（在庫に文字列1つで入っている物）を選んだ時だけ、その本文を覚えておく。
+# 配信の直前に名乗りを免除するかは、これと突き合わせて決める＝選んだ時点の形で決まり、
+# あとから在庫が書き換わっても変わらない（2026-12-19 Sol指摘）。
+_PICKED_HITOKOTO = {}
+
+
+def _picked_as_hitokoto(salon_name, slot, text):
+    return _PICKED_HITOKOTO.get((salon_name, slot)) == text
 
 
 def pick_post(salon_name, slot, used_texts, allow_judge=True):
+    _PICKED_HITOKOTO.pop((salon_name, slot), None)
     posts_file = os.path.join(POSTS_DIR, f"posts_{_safe_name(salon_name)}.json")
     if not os.path.exists(posts_file):
         raise FileNotFoundError(f"投稿ファイルが見つかりません: {posts_file}")
@@ -513,6 +515,8 @@ def pick_post(salon_name, slot, used_texts, allow_judge=True):
             print(f"[pool] {salon_name} {slot}: 未使用のひとことが無い → 今までの投稿から出します")
 
     chosen = random.choice(unused)
+    if isinstance(chosen, str) and botlib.is_hitokoto_slot(salon_name, slot) and not _borrowed:
+        _PICKED_HITOKOTO[(salon_name, slot)] = chosen
     return chosen if isinstance(chosen, list) else [chosen]
 
 
@@ -2352,9 +2356,9 @@ def _run_slot(row, action, salon, user_id, token, slot, account_label, quiet=Fal
         # add_signature が呼びかけ・名乗り・本題のあいだを空ける（2026-11-10 彩さん）
         # 昼の「ひとこと」（個人の昼・在庫に文字列1つで入っている短いひとりごと）は、
         # 1行空け・名乗り・案内を付けずそのまま出す（2026-12-19 彩さん決定）。
-        # 枠と形に加えて、在庫に文字列で入っている物かも見る＝2部目が欠けたツリーを免除しない
+        # 枠と形に加えて、選んだ時に在庫へ文字列で入っていた物かも見る＝2部目が欠けたツリーを免除しない
         _hitokoto = ((not promo) and post_concept.is_hitokoto(salon_name, slot, texts)
-                     and _in_pool_as_single(salon_name, slot, texts[0]))
+                     and _picked_as_hitokoto(salon_name, slot, texts[0]))
         if not _hitokoto:
             texts = post_concept.ensure_opening_gap(texts)
             texts = post_concept.add_signature(salon_name, texts)

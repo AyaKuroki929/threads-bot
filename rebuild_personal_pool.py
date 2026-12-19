@@ -97,7 +97,13 @@ def main():
         print("\n生成が1回も成功しませんでした（APIキー切れ等）", file=sys.stderr)
         return 1
 
-    thin = [s for s, n in new_counts.items() if n < MIN_NEW]
+    # 昼の「ひとこと」の枠（個人の昼）は別に扱う（2026-12-19）。
+    # ・この枠の今までの投稿（ツリー）は、ひとことが切れた時の控えなので落とさない
+    # ・ひとことの補充を切っている間は新しい分が0本で当たり前なので、本数の判定に入れない
+    import botlib
+    hito_slot = botlib.HITOKOTO_SLOT.get(os.path.basename(POOL)[len("posts_"):-len(".json")])
+    judged = {s: n for s, n in new_counts.items() if not (s == hito_slot and not botlib.HITOKOTO_REFILL_ON)}
+    thin = [s for s, n in judged.items() if n < MIN_NEW]
     if thin:
         # 生成自体は動いているので失敗扱いにしない（🚨LINEを無駄に飛ばさない）。
         # 足りない分は回数を増やしてもう一度まわす
@@ -106,6 +112,12 @@ def main():
         return 0
 
     for slot in orig:
+        if slot == hito_slot:
+            if botlib.HITOKOTO_REFILL_ON:
+                # 古いひとこと（文字列）だけ落とす。控えのツリーは残す
+                old, new = posts[slot][:orig[slot]], posts[slot][orig[slot]:]
+                posts[slot] = [p for p in old if not isinstance(p, str)] + new
+            continue
         posts[slot] = posts[slot][orig[slot]:]
     post_concept.stamp(posts, RULES_FILE)
     json.dump(posts, open(POOL, "w", encoding="utf-8"), ensure_ascii=False, indent=2)

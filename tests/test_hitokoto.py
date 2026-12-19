@@ -93,11 +93,18 @@ check("朝が空で昼から借りる時＝ひとことは借りない", got == 
 pool(ME, morning=[], noon=[HITO], evening=[M1])
 got = {tuple(post_saas.pick_post(ME, "morning", set())) for _ in range(20)}
 check("朝が空で昼がひとことだけ＝夜から借りる", got == {tuple(M1)})
-check("在庫に文字列で入っている本文＝ひとことと確かめられる", post_saas._in_pool_as_single(ME, "noon", HITO))
-pool(ME, noon=[[HITO]])
-check("在庫に配列で入っている短い本文（2部目が欠けたツリー）＝ひとことにしない",
-      not post_saas._in_pool_as_single(ME, "noon", HITO))
-check("在庫が読めないアカウント＝ひとことにしない", not post_saas._in_pool_as_single("no_such", "noon", HITO))
+pool(ME, morning=[M1], noon=[T1, HITO], evening=[M1])
+got = post_saas.pick_post(ME, "noon", set())
+check("ひとことを選んだ時＝その本文を覚える", got == [HITO] and post_saas._picked_as_hitokoto(ME, "noon", HITO))
+got = post_saas.pick_post(ME, "noon", {HITO})
+check("ツリーを選んだ時＝前に覚えた分を消す", got == T1 and not post_saas._picked_as_hitokoto(ME, "noon", HITO))
+pool(ME, morning=[M1], noon=[[HITO]], evening=[M1])
+got = post_saas.pick_post(ME, "noon", set())
+check("在庫に配列で入っている短い本文（2部目が欠けたツリー）＝ひとことと覚えない",
+      got == [HITO] and not post_saas._picked_as_hitokoto(ME, "noon", HITO))
+pool(OTHER, morning=[M1], noon=[HITO], evening=[M1])
+post_saas.pick_post(OTHER, "noon", set())
+check("ほかのアカウントの文字列の投稿＝ひとことと覚えない", not post_saas._picked_as_hitokoto(OTHER, "noon", HITO))
 # ほかのアカウントは、昼に文字列の投稿が混ざっていても選び方が変わらない
 pool(OTHER, morning=[M1], noon=[T1, T2, HITO], evening=[M1])
 got = {tuple(post_saas.pick_post(OTHER, "noon", set())) for _ in range(80)}
@@ -128,6 +135,11 @@ check("朝・夜で同じ話が重ならず、7つ全部が使われる", len(pi
 _, ev_prompt = generate_posts.build_saas_prompts(ME, rules, "evening", [TREE], 12)
 n_m, n_e = morning.count("【遊び"), ev_prompt.count("【遊び")
 check("12本作る時の遊びの話＝朝と夜で合わせて7本（素材の数まで）", n_m + n_e == 7 and min(n_m, n_e) >= 3)
+import io, contextlib                                    # noqa: E402
+_buf = io.StringIO()
+with contextlib.redirect_stdout(_buf):
+    botlib._play_block("### 遊び・本音の素材\n説明\n", "morning", 6, 4, None, ME)
+check("遊びの素材が0件の時も、足りないことを記録に出す", "素材が足りず" in _buf.getvalue())
 old3 = [e for s in ("morning", "noon", "evening") for e in botlib.assign_events(ev, s, 9, seed="x")]
 check("枠を渡さない時の割り振りは今までどおり（朝・昼・夜の3つに分ける）", sorted(old3) == sorted(ev))
 check("10本に3本", botlib.play_quota(10) == 3 and botlib.play_quota(12) == 4)

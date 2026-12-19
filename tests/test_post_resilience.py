@@ -3720,7 +3720,10 @@ check("案内の文には無料と書き、URLは文の外に置く",
 print("\n(昼のひとこと) 個人の昼の短いひとりごとは、名乗りも案内も付けずにそのまま出る（2026-12-19）")
 _HITO = "ゴミ捨て場まで来た。\nゴミ、持ってない。\nAIで何でも効率化してる人間が、これです。"
 _AYA_ROW = dict(SALON_ROW, salon_name="aya_kuroki_ai")
-_real_in_pool = post_saas._in_pool_as_single
+_real_record = post_saas._record_last_posted
+# ⚠️ 個人のアカウント名で通すと、本物の last_posted_aya_kuroki_ai.json に作り物の本文を書いてしまう
+# （2026-12-19 実際に起きた）。この検査の間は控えを書かせない
+post_saas._record_last_posted = lambda *a, **k: None
 
 
 def run_aya(texts, slot="noon", in_pool=True):
@@ -3733,7 +3736,9 @@ def run_aya(texts, slot="noon", in_pool=True):
     post_saas._maybe_add_line_cta = lambda n, t: (t, False)
     post_saas._enforce_threads_limit = lambda t: t
     post_saas._select_topic = lambda t, n: None
-    post_saas._in_pool_as_single = lambda name, sl, text: in_pool
+    post_saas._PICKED_HITOKOTO.clear()
+    if in_pool:
+        post_saas._PICKED_HITOKOTO[("aya_kuroki_ai", slot)] = texts[0]
     out = quiet(lambda: post_saas._run_slot(row, action, _AYA_ROW, "USER1", "TOK", slot, "@aya"))[0]
     return out[0], row
 
@@ -3748,7 +3753,7 @@ _n = len(W.posts)
 _a2, _r2 = post_saas._acquire_with_retry(SALON, JST_DATE, "noon")
 check("同じ枠をもう一度動かしても、ひとことは二重に出ない", _a2 in ("skip", "hold") and len(W.posts) == _n, _a2)
 st, _row = run_aya([_HITO], in_pool=False)
-check("在庫に文字列で入っていない短い1部（欠けたツリー）には名乗りが入る",
+check("ひとこととして選ばれていない短い1部（欠けたツリー）には名乗りが入る",
       st == "ok" and "黒木です" in W.posts[0]["text"], [x.get("text") for x in W.posts])
 st, _row = run_aya([_HITO], slot="morning")
 check("朝に来た短い1部には名乗りが入る", st == "ok" and "黒木です" in W.posts[0]["text"],
@@ -3758,7 +3763,8 @@ check("個人の昼のツリーには今までどおり名乗りと案内が付�
       st == "ok" and any("黒木です" in x["text"] for x in W.posts)
       and any("INSTA案内" in x["text"] for x in W.posts),
       [x.get("text") for x in W.posts])
-post_saas._in_pool_as_single = _real_in_pool
+post_saas._record_last_posted = _real_record
+post_saas._PICKED_HITOKOTO.clear()
 
 
 print("\n" + ("🚨 失敗 " + ", ".join(FAILS) if FAILS else "✅ 全項目パス"))

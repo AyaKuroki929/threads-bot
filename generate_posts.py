@@ -625,6 +625,21 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
         return p if isinstance(p, str) else (p[0] if p else "")
 
     needed, filled, degraded = [], [], []
+    quiet = []      # ひとことを足せなかったが、同じ枠に控えの投稿が残っている＝投稿は止まらない枠
+
+    def _hitokoto_missed(_slot, why):
+        """ひとことを1本も足せなかった時。昼の控え（今までのツリー）が残っている間は警告だけにする。
+
+        異常終了にすると、定時の投稿のたびに同じ通知が飛ぶ（1日3回）。控えも減ってきたら
+        通知に乗せる＝黙って在庫が尽きることはない（2026-12-19 Sol指摘）。"""
+        spare = len([p for p in posts[_slot] if not isinstance(p, str) and _key(p) not in used_texts])
+        if spare > THRESHOLD:
+            quiet.append(_slot)
+            print(f"::warning::{salon_name} {_slot}: ひとことを足せませんでした（{why}）。"
+                  f"昼は今までの投稿が出ます（控え 残{spare}本）")
+        else:
+            print(f"[generate/saas] {salon_name} {_slot}: ひとことを足せず（{why}）、控えも残{spare}本 → 通知に乗せます")
+
     for slot in ["morning", "noon", "evening"]:
         if slot not in posts:
             continue
@@ -699,12 +714,14 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
             new_posts, why = [], f"期限切れ: {e}"
         if not new_posts:
             print(f"[generate/saas] {salon_name} {slot}: 補充できず → {why}")
+            if _hito:
+                _hitokoto_missed(slot, why)
             continue
         from botlib import drop_reused_openings
         new_posts = drop_reused_openings(new_posts, posts[slot], f"{salon_name} {slot}")
         if _hito and not new_posts:
             # 在庫と同じ出だししか作れなかった＝1本も足せていない。足せたことにしない（2026-12-19 Sol指摘）
-            print(f"[generate/saas] {salon_name} {slot}: 作れたひとことが全部在庫と重なり、1本も足せず")
+            _hitokoto_missed(slot, "作れた分が全部在庫と重なった")
             continue
         posts[slot].extend(new_posts)
         print(f"[generate/saas] {salon_name} {slot}: {len(new_posts)}本追加（合計{len(posts[slot])}本）")
@@ -719,7 +736,7 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
 
     # ⚠️ 1枠でも成功すると全体が成功に見えてしまうと、朝夜の失敗に誰も気づかない。
     # 補充が要る枠のうち1本も足せなかった物があれば異常終了して通知に乗せる（Sol指摘）
-    missed = [s_ for s_ in needed if s_ not in filled]
+    missed = [s_ for s_ in needed if s_ not in filled and s_ not in quiet]
     if missed:
         print(f"[generate/saas] {salon_name}: 補充できなかった枠 {', '.join(missed)} → 異常終了",
               file=sys.stderr)
