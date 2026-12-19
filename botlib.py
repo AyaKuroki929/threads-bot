@@ -920,16 +920,21 @@ def play_events(rules: str) -> list:
     return _events_under(rules, _PLAY_HEAD)
 
 
-def _play_block(rules: str, slot: str, n: int, m: int, seed=None, salon_name: str = "") -> str:
+def _play_pick(rules: str, slot: str, m: int, seed=None, salon_name: str = "") -> list:
+    """この枠の遊び・本音の回に使う話。素材が足りない時は、足りないことを記録に出して、ある分だけ返す。"""
     if m <= 0:
-        return ""
+        return []
     # ひとことの枠（昼）は遊びの話を別に使うので、割り振る先から外す
     slots = tuple(s for s in _SLOT_ORDER if s != HITOKOTO_SLOT.get(salon_name))
     picked = assign_events(play_events(rules), slot, m, seed, slots=slots)
-    if len(picked) < m:
+    if len(picked) < m and slot in slots:
         # 黙って本数を減らさない（2026-12-19 Sol指摘）。素材を足せば埋まる
         print(f"[generate] {salon_name} {slot}: 遊び・本音の素材が足りず {m}本の指定に対して"
               f"{len(picked)}本（素材を足すと埋まります）")
+    return picked
+
+
+def _play_block(n: int, picked: list) -> str:
     if not picked:
         return ""
     lines = "\n".join(f"【遊び{i}】{e}" for i, e in enumerate(picked, 1))
@@ -949,7 +954,8 @@ def _play_block(rules: str, slot: str, n: int, m: int, seed=None, salon_name: st
 HITOKOTO_SLOT = {"aya_kuroki_ai": "noon"}
 # ひとことを在庫へ足すか。False の間は定時の補充がひとことを作らない＝昼は今までの投稿が出る。
 # 試し生成（preview_gen）はこの値に関係なく作れる。数と中身を確かめてから True にする
-HITOKOTO_REFILL_ON = False
+HITOKOTO_REFILL_ON = True       # 2026-12-19 試し生成12本の数と中身・Solの確認（修正してGo→直した）の後に入れた
+HITOKOTO_STOCK_MAX = 12         # 未使用のひとことをこれ以上は持たない（同じ話のくり返しを増やさない）
 HITOKOTO_MIN, HITOKOTO_MAX, HITOKOTO_LINES = 20, 90, 5
 _HITOKOTO_NG = re.compile(r"黒木です|https?://|スクショ|保存して|プロフィール|フォロー|コメント")
 _HITOKOTO_CALL = re.compile(r"(方|さん|オーナー)[！!]\s*$|聞いてほしい|聞いてください")
@@ -1053,7 +1059,9 @@ def interact_prompt(count: int, rules: str = "", slot: str = "", seed=None, salo
     どれも問いなしで、自分の場面・失敗・生活を開いた投稿だった。
     なので核は「教えない＋自分を開く」。問いは終わり方の1つにすぎない。"""
     n = interact_quota(count)
-    m = min(n, play_quota(count)) if salon_name in PLAY_ACCOUNTS and play_events(rules) else 0
+    # 遊び・本音の回（個人だけ）。素材が足りない・無い時は _play_pick が記録に出す＝黙って省かない
+    play = _play_pick(rules, slot, min(n, play_quota(count)), seed, salon_name) if salon_name in PLAY_ACCOUNTS else []
+    m = len(play)
     return f"""
 === 交流の回（必ず守る・2026-11-27）===
 {count}本のうち **{n}本は「交流の回」** にする。ルール内の「交流の回」の節に従う。
@@ -1072,7 +1080,7 @@ def interact_prompt(count: int, rules: str = "", slot: str = "", seed=None, salo
     思ってたのに』と言われた」は事実が増えるので足さない）
 - 素材に合う出来事がもう無いときは、作らずに (b) の「一言で答えられる問い」の回にする
 残りの{count - n}本も、教えて終わりにしない（説明しきらず、本音のひとことで終える）。""" + (
-        _assigned_block(rules, slot, n - m, seed) + _play_block(rules, slot, n, m, seed, salon_name))
+        _assigned_block(rules, slot, n - m, seed) + _play_block(n, play))
 
 
 def _assigned_block(rules: str, slot: str, n: int, seed=None) -> str:

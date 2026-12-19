@@ -138,8 +138,27 @@ check("12本作る時の遊びの話＝朝と夜で合わせて7本（素材の�
 import io, contextlib                                    # noqa: E402
 _buf = io.StringIO()
 with contextlib.redirect_stdout(_buf):
-    botlib._play_block("### 遊び・本音の素材\n説明\n", "morning", 6, 4, None, ME)
+    _p0 = botlib.interact_prompt(12, "### 遊び・本音の素材\n説明\n", "morning", salon_name=ME)
 check("遊びの素材が0件の時も、足りないことを記録に出す", "素材が足りず" in _buf.getvalue())
+check("遊びの素材が0件の時＝遊びの回の指定は入れない", "遊び・本音の回" not in _p0)
+_buf = io.StringIO()
+with contextlib.redirect_stdout(_buf):
+    botlib.interact_prompt(12, rules, "morning", salon_name=OTHER)
+check("ベモーレ＝遊びの素材の記録は出ない", "素材が足りず" not in _buf.getvalue())
+
+# 判断材料プールは、個人の昼では抽選しない（昼はひとことの枠）
+pool(ME, morning=[M1], noon=[T1, HITO], evening=[M1])
+post_saas.JUDGE_RATE = 1.0
+post_saas._judge_candidates = lambda name, slot, used: ["判断材料の投稿です。これは判断材料の本文。"]
+got = {tuple(post_saas.pick_post(ME, "noon", set())) for _ in range(20)}
+check("個人の昼＝判断材料より先にひとことが出る", got == {(HITO,)})
+got = {tuple(post_saas.pick_post(ME, "morning", set())) for _ in range(20)}
+check("個人の朝＝判断材料の抽選は今までどおり", got == {("判断材料の投稿です。これは判断材料の本文。",)})
+pool(OTHER, morning=[M1], noon=[T1], evening=[M1])
+got = {tuple(post_saas.pick_post(OTHER, "noon", set())) for _ in range(20)}
+check("ベモーレの昼＝判断材料の抽選は今までどおり", got == {("判断材料の投稿です。これは判断材料の本文。",)})
+post_saas.JUDGE_RATE = 0
+
 old3 = [e for s in ("morning", "noon", "evening") for e in botlib.assign_events(ev, s, 9, seed="x")]
 check("枠を渡さない時の割り振りは今までどおり（朝・昼・夜の3つに分ける）", sorted(old3) == sorted(ev))
 check("10本に3本", botlib.play_quota(10) == 3 and botlib.play_quota(12) == 4)

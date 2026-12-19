@@ -643,10 +643,14 @@ def generate_for_saas(salon_name: str, posts_file: str, rules_file: str):
     for slot in ["morning", "noon", "evening"]:
         if slot not in posts:
             continue
-        from botlib import is_hitokoto_slot, keep_hitokoto, HITOKOTO_REFILL_ON
+        from botlib import is_hitokoto_slot, keep_hitokoto, HITOKOTO_REFILL_ON, HITOKOTO_STOCK_MAX
         _hito = is_hitokoto_slot(salon_name, slot)
         if _hito and not HITOKOTO_REFILL_ON:
             print(f"[generate/saas] {salon_name} {slot}: ひとことの補充は止めてあります（botlib.HITOKOTO_REFILL_ON）")
+            continue
+        if _hito and len([p for p in posts[slot] if isinstance(p, str) and p not in used_texts]) >= HITOKOTO_STOCK_MAX:
+            # 素材の数が限られるので、ひとことは持ちすぎない（作り直しでしきい値を上げた時も、ここで止まる）
+            print(f"[generate/saas] {salon_name} {slot}: 未使用のひとことが{HITOKOTO_STOCK_MAX}本以上あるので作りません")
             continue
         # 昼の「ひとこと」の枠は、文字列1つで入っている物（＝ひとこと）だけを数える。
         # 同じ枠に残してある今までの投稿（ツリー）は、ひとことが切れた時の控え

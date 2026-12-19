@@ -435,7 +435,8 @@ def pick_post(salon_name, slot, used_texts, allow_judge=True):
     if not os.path.exists(posts_file):
         raise FileNotFoundError(f"投稿ファイルが見つかりません: {posts_file}")
 
-    if allow_judge and random.random() < JUDGE_RATE:
+    # 個人の昼は「ひとこと」の枠なので、判断材料プールの抽選に入れない（2026-12-19 Sol指摘）
+    if allow_judge and not botlib.is_hitokoto_slot(salon_name, slot) and random.random() < JUDGE_RATE:
         judge = _judge_candidates(salon_name, slot, used_texts)
         if judge:
             chosen = random.choice(judge)

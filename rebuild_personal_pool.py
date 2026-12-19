@@ -99,10 +99,10 @@ def main():
 
     # 昼の「ひとこと」の枠（個人の昼）は別に扱う（2026-12-19）。
     # ・この枠の今までの投稿（ツリー）は、ひとことが切れた時の控えなので落とさない
-    # ・ひとことの補充を切っている間は新しい分が0本で当たり前なので、本数の判定に入れない
     import botlib
     hito_slot = botlib.HITOKOTO_SLOT.get(os.path.basename(POOL)[len("posts_"):-len(".json")])
-    judged = {s: n for s, n in new_counts.items() if not (s == hito_slot and not botlib.HITOKOTO_REFILL_ON)}
+    # ・ひとことは一度に持つ本数に上限がある（HITOKOTO_STOCK_MAX）ので、本数の判定に入れない
+    judged = {s: n for s, n in new_counts.items() if s != hito_slot}
     thin = [s for s, n in judged.items() if n < MIN_NEW]
     if thin:
         # 生成自体は動いているので失敗扱いにしない（🚨LINEを無駄に飛ばさない）。
