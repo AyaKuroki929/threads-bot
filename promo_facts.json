@@ -1,14 +1,14 @@
 {
-  "updated_at": "2027-01-01 16:45 JST",
+  "updated_at": "2027-01-01 21:05 JST",
   "active_accounts": 9,
   "oldest_start": "2026-05-19",
-  "log_days": 29,
-  "log_total": 783,
+  "log_days": 28,
+  "log_total": 756,
   "log_min": 27,
   "log_max": 27,
   "zero_days": 0,
   "threads_followers": 0,
-  "views_total": 1555,
+  "views_total": 1557,
   "views_avg": 51,
   "views_max": 329,
   "fixed_nums": [
@@ -31,5 +31,5 @@
     "10",
     "20"
   ],
-  "prev_updated_at": "2026-12-02 10:51 JST"
+  "prev_updated_at": "2027-01-01 16:45 JST"
 }
