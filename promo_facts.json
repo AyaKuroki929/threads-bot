@@ -1,16 +1,16 @@
 {
-  "updated_at": "2026-12-02 10:51 JST",
+  "updated_at": "2027-01-01 16:45 JST",
   "active_accounts": 9,
   "oldest_start": "2026-05-19",
   "log_days": 29,
-  "log_total": 1030,
-  "log_min": 31,
-  "log_max": 36,
+  "log_total": 783,
+  "log_min": 27,
+  "log_max": 27,
   "zero_days": 0,
-  "threads_followers": 881,
-  "views_total": 17705,
-  "views_avg": 590,
-  "views_max": 2199,
+  "threads_followers": 0,
+  "views_total": 1555,
+  "views_avg": 51,
+  "views_max": 329,
   "fixed_nums": [
     "2750",
     "2,750",
@@ -31,5 +31,5 @@
     "10",
     "20"
   ],
-  "prev_updated_at": "2026-12-02 09:59 JST"
+  "prev_updated_at": "2026-12-02 10:51 JST"
 }
